@@ -41,6 +41,8 @@ body:not(.play) #hud{display:none}
 #drive{right:calc(148px + var(--r));bottom:calc(130px + var(--b));height:54px;padding:0 22px;border-radius:27px;background:var(--sand);color:var(--ink);font-size:16px}
 #swap{right:calc(134px + var(--r));top:calc(66px + var(--t));height:46px;padding:0 16px;border-radius:23px;font-size:14px;white-space:nowrap}
 #zoom{right:calc(156px + var(--r));bottom:calc(128px + var(--b));width:60px;height:60px;border-radius:50%;padding:0;background:var(--sand);color:var(--ink);font-size:17px}
+#slow{right:calc(248px + var(--r));bottom:calc(134px + var(--b));width:62px;height:62px;border-radius:50%;padding:0;font-size:14px;font-variant-numeric:tabular-nums;background:conic-gradient(#ffd873 calc(var(--k,1)*360deg),#0009 0)}#slow span{position:absolute;inset:5px;border-radius:50%;display:grid;place-items:center;background:#2f2818}#slow.wait{color:#fffb;background:conic-gradient(#b9a878 calc(var(--k,1)*360deg),#0009 0)}#slow.on span{background:#ffd873;color:var(--ink);font-size:20px}
+#tint{inset:0;pointer-events:none;opacity:0;transition:opacity .35s;background:radial-gradient(ellipse at center,#0000 35%,#3a1a00b0 100%)}.slowmo #tint{opacity:1}
 #shopgo{left:50%;bottom:calc(74px + var(--b));transform:translateX(-50%);height:46px;padding:0 20px;border-radius:23px;background:var(--sand);color:var(--ink)}
 .aiming #drive,.aiming #swap,.aiming #shopgo{display:none}
 .driving #swap,.driving #zoom,.driving #fire,.driving #aim,.driving #reload,.driving #cross,.driving #ammo{display:none}
@@ -79,36 +81,37 @@ h1{font-size:clamp(34px,9vmin,64px);line-height:1;margin:0 0 8px;font-weight:800
 .row{display:flex;gap:10px;margin-top:6px}
 .main{background:var(--rust);font-size:18px;padding:0 28px;min-height:52px;border-radius:12px}.row .mute{border-radius:12px;padding:0 16px}
 .paused .sheet.open{display:block;background:#1c170bf5;overflow:auto;-webkit-overflow-scrolling:touch}.paused #stick{display:none}
-.sheet header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.sheet h2{margin:0;font-size:24px}.sheet h2+p{margin:2px 0 0;font-size:15px;color:var(--sand)}.sheet .row{margin:0;flex:none}#journal h3.part{margin:22px 0 4px;font-size:18px}
+.sheet header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.sheet h2{margin:0;font-size:24px}.sheet h2+p{margin:2px 0 0;font-size:15px;color:var(--sand)}.sheet .row{margin:0;flex:none}h3.part{margin:22px 0 4px;font-size:18px}
 .sheet header button{border-radius:10px;padding:0 14px}.sheet header .close{background:var(--rust);padding:0 20px}
-#goods,#rack{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+#mine,#rack,#goods,ul.cards{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
 .card{display:flex;flex-direction:column;justify-content:flex-start;background:#fff1;border:1px solid #fff2;border-radius:12px;padding:12px;font-size:14px}.card.held{border-color:var(--sand)}
 .card img{width:100%;height:76px;object-fit:contain;background:#cfc3a322;border-radius:8px}.card h3{margin:9px 0 2px;font-size:17px}.card p{margin:0 0 7px;line-height:1.3;color:#fffc}.card .zoom{margin-top:6px;color:var(--sand);font-weight:600}
 .stat{display:flex;align-items:center;gap:8px;font-size:13px;margin:2px 0}.stat span{width:46px}.stat i{flex:1;height:6px;border-radius:3px;background:#0006;overflow:hidden}.stat b{display:block;height:100%;background:var(--sand)}
 .card button{margin-top:auto;border-radius:10px;background:var(--rust);width:100%}.card button:disabled{background:#fff2;color:#fffb}
+.card .alt{background:#fff2;margin-bottom:8px}#benchpic{width:150px;height:54px;object-fit:contain;background:#cfc3a322;border-radius:8px}
 .set{display:flex;flex-wrap:wrap;align-items:center;gap:10px 28px;margin:4px 0 0;font-size:16px}.set label{display:flex;align-items:center;gap:10px;min-height:44px}.set input[type=range]{width:180px;accent-color:#f3e3b8;touch-action:auto}.set input[type=checkbox]{width:22px;height:22px;accent-color:#c4502c}
 li>b{white-space:nowrap;padding-left:10px}
 ul{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:0 28px}
 li{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #fff2;font-size:16px}li.got{color:#b9dc7c}em{font-style:normal;font-size:13px;color:#ff9b7d;margin-left:4px}
 #credits{font-size:14px;color:#fffb;margin:16px 0}#credits a{color:var(--sand)}
 #rotate{display:none}
-@media(orientation:portrait){#rotate{display:block;color:var(--sand);font-weight:600}#msg{left:50%;top:calc(130px + var(--t));max-width:86vw}#toast{left:50%;top:calc(186px + var(--t));max-width:86vw}#aim{right:calc(34px + var(--r));bottom:calc(236px + var(--b))}#status{bottom:calc(330px + var(--b))}#stick{left:calc(100px + var(--l))}#status{bottom:calc(250px + var(--b))}}
+@media(orientation:portrait){#rotate{display:block;color:var(--sand);font-weight:600}#msg{left:50%;top:calc(130px + var(--t));max-width:86vw}#toast{left:50%;top:calc(186px + var(--t));max-width:86vw}#aim{right:calc(34px + var(--r));bottom:calc(236px + var(--b))}#status{bottom:calc(330px + var(--b))}#stick{left:calc(100px + var(--l))}#slow{right:calc(136px + var(--r));bottom:calc(246px + var(--b))}#status{bottom:calc(250px + var(--b))}}
 @media(hover:hover) and (pointer:fine){#hint,.play #stick{display:none}}
 </style>
 </head>
 <body class="menu">
 <canvas id="view"></canvas><div id="pad"></div>
 <div id="hud">
-  <div id="scope"><i></i><i></i><i></i><i></i><i></i><i></i><u></u><span id="dist"></span></div><div id="hurt"></div><canvas id="map" width="220" height="220"></canvas>
+  <div id="scope"><i></i><i></i><i></i><i></i><i></i><i></i><u></u><span id="dist"></span></div><div id="tint"></div><div id="hurt"></div><canvas id="map" width="220" height="220"></canvas>
   <div id="top"><span id="score">0</span><button id="arms">Guns</button><button id="log"><span id="species"></span></button></div>
   <div id="msg" role="status"></div><div id="toast" role="status"></div><div id="cross"></div><div id="marker"></div>
   <div id="status"><span id="ammo"></span><div id="hpbar"><div id="hp"></div></div><div id="rankrow"><span>Level <b id="lv">1</b></span><div id="xpbar"><div id="xp"></div></div></div></div>
-  <button id="aim" class="act">Aim</button><button id="fire" class="act">Fire</button><button id="reload" class="act">Reload</button><button id="swap" hidden></button><button id="zoom" hidden>4x</button><button id="shopgo" hidden>Camp shop</button><button id="drive" hidden>Drive</button>
+  <button id="aim" class="act">Aim</button><button id="fire" class="act">Fire</button><button id="reload" class="act">Reload</button><button id="swap" hidden></button><button id="zoom" hidden>4x</button><button id="slow" aria-label="Slow motion"><span>Slow</span></button><button id="shopgo" hidden>Camp shop</button><button id="drive" hidden>Drive</button>
 </div>
 <div id="stick"><i></i><i></i><i></i><i></i><div id="knob"></div></div>
 <section id="menu" class="sheet">
-  <h1 id="title">Safari Hunt</h1><p id="sub">Hunt all 17 species. Lions, hyenas and crocodiles hunt back.</p>
-  <p id="how">Left thumb moves and drives. Right thumb looks around, even while holding Fire. Red dots attack. Kills earn points and levels. Return to camp, the white triangle on the map, to buy guns. Every 7 kills a poacher gang attacks, and they drop their guns.</p>
+  <h1 id="title">Safari Hunt</h1><p id="sub">Hunt 17 species on both sides of a crocodile river.</p>
+  <p id="how">Left thumb moves and drives. Right thumb looks around, even while holding Fire. Elephant, rhino and other big game live across the river: shoot every crocodile at a numbered crossing to get over. Spend points at camp, the white triangle, on guns, upgrades and a sidekick. Every 7 kills a poacher gang attacks.</p>
   <p id="rotate">Turn your phone sideways for the best view.</p>
   <div class="row"><button id="go" class="main" disabled>Loading</button><button class="mute"></button></div>
 </section>
@@ -116,7 +119,8 @@ li{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px so
   <div class="set"><label>Look speed <input id="sens" type="range" min=".4" max="2" step=".1"></label><label><input id="assist" type="checkbox"> Aim assist</label></div>
   <h3 class="part">Rewards</h3><ul id="goals"></ul><h3 class="part">This hunt</h3><ul id="list"></ul><p id="credits">Models and photos by hendrikReyneke, LasquetiSpice, David_Holiday, MartijnVaes, Poly Haven and others. <a href="credits.html">Full credits</a></p></section>
 <section id="guns" class="sheet scroll"><header><div><h2>Your guns</h2><p class="purse"></p></div><button class="close">Resume</button></header><ul id="rack"></ul></section>
-<section id="shop" class="sheet scroll"><header><div><h2>Camp shop</h2><p class="purse"></p></div><button class="close">Leave shop</button></header><ul id="goods"></ul></section>
-<script type="module" src="js/main.js?v=4"></script>
+<section id="shop" class="sheet scroll"><header><div><h2>Camp shop</h2><p class="purse"></p></div><button class="close">Leave shop</button></header><h3 class="part">For sale</h3><ul id="goods"></ul><h3 class="part">Upgrade your guns</h3><ul id="mine"></ul></section>
+<section id="bench" class="sheet scroll"><header><div class="row"><img id="benchpic" alt=""><div><h2 id="benchname"></h2><p class="purse"></p></div></div><div class="row"><button id="benchback">Back</button><button class="close">Resume</button></div></header><div id="parts"></div></section>
+<script type="module" src="js/main.js?v=5"></script>
 </body>
 </html>

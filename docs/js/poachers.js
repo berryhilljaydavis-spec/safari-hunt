@@ -1,9 +1,9 @@
 import * as THREE from '../lib/three.module.min.js';
-import { ground, collide, boom, riverX, WATER, BOUND, lerp } from './world.js?v=4';
-import { turn } from './animals.js?v=4';
-import { buildHuman, buildTruck } from './actors.js?v=4';
-import { sfx } from './audio.js?v=4';
-import { LOADOUTS, TACTICS } from './weapons.js?v=4';
+import { ground, collide, boom, riverX, WATER, BOUND, lerp } from './world.js?v=5';
+import { turn } from './animals.js?v=5';
+import { buildHuman, buildTruck } from './actors.js?v=5';
+import { sfx } from './audio.js?v=5';
+import { LOADOUTS, TACTICS } from './weapons.js?v=5';
 
 const V = THREE.Vector3, tmp = new V(), from = new V(), to = new V(), clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 /** Seats in the truck: driver, passenger, then gunmen standing in the bed. */
@@ -17,7 +17,7 @@ class Poacher {
   }
   board(truck, kind) {
     if (kind) { this.h.hold(kind); this.gun = TACTICS[kind]; }
-    const [x, y, z, sit] = SEATS[this.i]; this.sit = !!sit; this.aboard = true; this.on = this.root.visible = true; this.hp = 100; this.dead = 0; this.burst = 0; this.wait = 1 + Math.random() * 2; this.yaw = 0; this.speed = 0; this.phase = Math.random() * 6; this.side = Math.random() < .5 ? 1 : -1; this.sideT = 2; this.range = this.gun.range + this.i * 1.6; this.blocked = 0;
+    const [x, y, z, sit] = SEATS[this.i]; this.sit = !!sit; this.aboard = true; this.on = this.root.visible = true; this.hp = 100; this.armor = false; this.dead = 0; this.burst = 0; this.wait = 1 + Math.random() * 2; this.yaw = 0; this.speed = 0; this.phase = Math.random() * 6; this.side = Math.random() < .5 ? 1 : -1; this.sideT = 2; this.range = this.gun.range + this.i * 1.6; this.blocked = 0;
     truck.tilt.add(this.root); this.p.set(x, y, z); this.root.rotation.set(0, 0, 0); this.h.body.rotation.set(0, 0, 0); this.h.body.position.set(0, 0, 0); this.h.gun.visible = true;
   }
   leave(car) {
@@ -35,7 +35,8 @@ class Poacher {
     }
     return best;
   }
-  damage(n) { this.hp -= n; this.wait = Math.max(this.wait, .35); if (this.hp > 0) return false; this.kill(); return true; }
+  /** Later gangs wear body armor that only head shots and armor-piercing rounds beat. */
+  damage(n, pierce) { if (this.armor && !pierce) n *= .6; this.hp -= n; this.wait = Math.max(this.wait, .35); if (this.hp > 0) return false; this.kill(); return true; }
   kill() { if (this.aboard) { const q = this.root.getWorldPosition(new V()); this.scene.add(this.root); this.p.copy(q); this.aboard = false; } this.dead = .001; this.h.gun.flash.visible = false; this.drop = this.h.kind; }
 }
 
@@ -44,25 +45,32 @@ export function createPoachers(scene) {
   truck.root.visible = false; scene.add(truck.root);
   const tracers = Array.from({ length: 8 }, () => { const m = new THREE.Mesh(new THREE.BoxGeometry(.03, .03, 1), new THREE.MeshBasicMaterial({ color: '#ffd9a0', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); m.visible = false; m.userData.t = 0; scene.add(m); return m; });
   const raid = {
-    state: 'none', gang, car, truck, count: 0,
+    state: 'none', gang, car, truck, count: 0, hp: 0, full: 1, fuse: 0, wrecked: false,
+    /** The truck as a target. */
+    hull: { truck: true, damage(n) { if (raid.wrecked || !truck.root.visible) return false; raid.hp -= n; if (raid.hp <= 0) raid.fuse = Math.min(raid.fuse || 9, .01); else if (raid.hp < raid.full * .3 && !raid.fuse) raid.fuse = 5; return false; } },
     get active() { return raid.state !== 'none'; },
     get alive() { return gang.filter(g => g.on && !g.dead); },
     reset() { raid.state = 'none'; raid.count = 0; clear(); },
     /** Sends a truckload of gunmen in from out of sight, on the player's side of the river. */
     start(P, wins = 0) {
-      clear(); raid.count++; const bank = Math.sign(P.x - riverX(P.z)); let best = null;
+      clear(); raid.count++; repair(); raid.hp = raid.full = 620 + Math.min(4, wins) * 90; const bank = Math.sign(P.x - riverX(P.z)); let best = null;
       for (let i = 0; i < 60; i++) {
         const a = Math.random() * 6.283, r = 85 + Math.random() * 30, x = P.x + Math.sin(a) * r, z = P.z + Math.cos(a) * r; if (Math.hypot(x, z) > BOUND - 12) continue;
         let bad = 0; for (let k = 0; k <= 10; k++) { const qx = lerp(P.x, x, k / 10), qz = lerp(P.z, z, k / 10); if ((qx - riverX(qz)) * bank < 13) bad++; }
         const q = { x, z }; if (collide(q, 2)) bad++; if (!best || bad < best.bad) best = { x, z, a, bad }; if (!bad) break;
       }
       best ||= { x: P.x * .7, z: P.z * .7, a: 0 }; car.p.set(best.x, 0, best.z); car.y = ground(best.x, best.z); car.yaw = Math.atan2(P.x - best.x, P.z - best.z); car.v = 12; truck.root.visible = true; raid.far = raid.stuck = raid.back = raid.time = 0; raid.halt = false;
-      gang.slice(0, Math.min(SEATS.length, 3 + raid.count)).forEach((g, i) => g.board(truck, LOADOUTS[Math.min(wins, LOADOUTS.length - 1)][i])); raid.state = 'drive';
+      gang.slice(0, Math.min(SEATS.length, 3 + raid.count)).forEach((g, i) => { g.board(truck, LOADOUTS[Math.min(wins, LOADOUTS.length - 1)][i]); g.armor = wins > 0 && i % 2 === 0; }); raid.state = 'drive';
     },
-    hit(o, d) { let best = null; for (const g of gang) { const h = g.hit(o, d); if (h && (!best || h.t < best.t)) best = { ...h, g }; } return best; },
+    hit(o, d) { let best = null; for (const g of gang) { const h = g.hit(o, d); if (h && (!best || h.t < best.t)) best = { ...h, g }; } const t = hitTruck(o, d); if (t !== null && (!best || t < best.t)) best = { t, head: false, g: raid.hull }; return best; },
+    /** Turns the truck into a burnt-out wreck and throws out whoever was in it. */
+    explode(g) {
+      raid.wrecked = true; raid.fuse = 0; car.v = 0; const m = truck.root; m.traverse(o => { if (o.isMesh) { o.userData.was = o.material; o.material = Array.isArray(o.material) ? o.material.map(() => char) : char; } });
+      if (raid.state === 'drive') raid.state = 'fight'; g.blast(car.p);
+    },
     update(dt, g) {
       for (const t of tracers) if (t.visible && (t.userData.t -= dt) < 0) t.visible = false;
-      if (truck.root.visible) poseTruck(dt);
+      if (truck.root.visible) poseTruck(dt); if (raid.fuse && (raid.fuse -= dt) <= 0) raid.explode(g);
       for (const m of gang) if (m.on) act(m, dt, g);
       if (raid.state === 'none') return;
       const F = g.focus, d = Math.hypot(F.x - car.p.x, F.z - car.p.z); raid.time += dt;
@@ -77,10 +85,18 @@ export function createPoachers(scene) {
       } else {
         car.v = 0; const near = Math.min(...raid.alive.map(m => Math.hypot(F.x - m.p.x, F.z - m.p.z)));
         // When the hunter gets away, everyone climbs back in and gives chase.
-        raid.away = near > 72 ? (raid.away || 0) + dt : 0; if (raid.away > 3) { raid.away = 0; raid.stuck = 0; const up = raid.alive; for (const m of up) { const hp = m.hp; m.board(truck); m.hp = hp; } raid.state = 'drive'; }
+        raid.away = near > 72 ? (raid.away || 0) + dt : 0; if (raid.away > 3 && !raid.wrecked) { raid.away = 0; raid.stuck = 0; const up = raid.alive; for (const m of up) { const hp = m.hp; m.board(truck); m.hp = hp; } raid.state = 'drive'; }
       }
     }
   };
+  const char = new THREE.MeshStandardMaterial({ color: '#15110e', roughness: .95 });
+  function repair() { raid.wrecked = false; raid.fuse = 0; truck.root.traverse(o => { if (o.userData.was) { o.material = o.userData.was; o.userData.was = null; } }); }
+  /** Ray against the body and cab. */
+  function hitTruck(o, d) {
+    if (!truck.root.visible || raid.wrecked) return null; const s = Math.sin(car.yaw), c = Math.cos(car.yaw), x = o.x - car.p.x, y = o.y - car.p.y, z = o.z - car.p.z, O = [x * c - z * s, y, x * s + z * c], D = [d.x * c - d.z * s, d.y, d.x * s + d.z * c]; let best = null;
+    for (const [lo, hi] of [[[-.95, .35, -2.7], [.95, 1.15, 2.5]], [[-.8, 1.15, -.75], [.8, 1.8, 1]]]) { let a = 0, b = 1e9; for (let i = 0; i < 3; i++) { const q = 1 / (D[i] || 1e-9), u = (lo[i] - O[i]) * q, v = (hi[i] - O[i]) * q; a = Math.max(a, Math.min(u, v)); b = Math.min(b, Math.max(u, v)); } if (a <= b && a > 0 && (best === null || a < best)) best = a; }
+    return best;
+  }
   function clear() { for (const g of gang) g.hide(); truck.root.visible = false; for (const t of tracers) t.visible = false; }
   function drive(dt, F, d) {
     const want = Math.atan2(F.x - car.p.x, F.z - car.p.z); let e = turn(0, want - car.yaw, 9);
@@ -98,12 +114,12 @@ export function createPoachers(scene) {
     truck.wheels.forEach((w, i) => { w.m.rotation.x = car.spin * w.side; if (i < 2) w.h.rotation.y = car.steer * .45; });
   }
   function act(m, dt, g) {
-    const h = m.h, F = g.focus, B = h.body;
+    const h = m.h, FF = g.focus, B = h.body;
     if (m.dead) {
       m.dead += dt; const k = Math.min(1, m.dead / .6), gunOn = h.gun.visible; h.pose({ speed: 0, x: 0, z: 1, pitch: .4 }, dt); h.gun.visible = gunOn; B.rotation.x = -1.5 * k * k; B.rotation.z = m.side * .25 * k; B.position.y = .14 * k * k - .3 * Math.sin(k * Math.PI); m.p.y = lerp(m.p.y, ground(m.p.x, m.p.z), Math.min(1, dt * 8));
       if (m.dead > 20) m.p.y -= (m.dead - 20) * .3; if (m.dead > 24) m.hide(); return;
     }
-    m.where(from); const dx = F.x - from.x, dz = F.z - from.z, d = Math.hypot(dx, dz) || 1, face = Math.atan2(dx, dz), clear = boom({ x: from.x, z: from.z }, dx / d, dz / d, d) > d - .8, yaw0 = m.yaw; let mv = 0, lx = 0, lz = 1;
+    m.where(from); const K = g.mate; if (K?.on && !K.down && !K.aboard && (m.pickT = (m.pickT || 0) - dt) < 0) { m.pickT = 2 + Math.random() * 3; m.onMate = Math.random() < .35; } const F = m.onMate && K?.on && !K.down && !K.aboard ? K.p : FF; const dx = F.x - from.x, dz = F.z - from.z, d = Math.hypot(dx, dz) || 1, face = Math.atan2(dx, dz), clear = boom({ x: from.x, z: from.z }, dx / d, dz / d, d) > d - .8, yaw0 = m.yaw; let mv = 0, lx = 0, lz = 1;
     if (m.aboard) { m.yaw = m.sit ? 0 : turn(m.yaw, turn(0, face - car.yaw, 9), dt * 4); m.root.rotation.y = m.yaw; }
     else {
       m.blocked = clear ? 0 : m.blocked + dt; if ((m.sideT -= dt) < 0) { m.sideT = 1.5 + Math.random() * 2.5; m.side = Math.random() < .5 ? 1 : -1; m.hold = Math.random() < .45; }
@@ -119,11 +135,11 @@ export function createPoachers(scene) {
     h.pose({ sit: m.sit, speed: m.aboard ? 0 : m.speed, x: lx, z: lz, turn: m.aboard || dt < .001 ? 0 : turn(0, m.yaw - yaw0, 9) / dt, aim: ready, pitch: ready ? pitch : .1, look: 0, kick: m.flash > 0 ? .03 : 0 }, dt);
   }
   function fire(m, d, g) {
-    m.flash = .05; m.h.gun.flash.getWorldPosition(from); sfx.enemy(from, m.h.kind); if (Math.random() < .5) sfx.whiz(); const F = g.focus;
+    m.flash = .05; m.h.gun.flash.getWorldPosition(from); sfx.enemy(from, m.h.kind); if (Math.random() < .5) sfx.whiz(); const mate = m.onMate && g.mate?.on && !g.mate.down && !g.mate.aboard, F = mate ? g.mate.p : g.focus;
     // Harder to hit when far away, on the move or crossing at speed.
     const chance = clamp(.62 - d * .009 - g.speed * (g.driving ? .014 : .035), .07, .6) * m.gun.aim, hit = Math.random() < chance; to.set(F.x, F.y + (g.driving ? 1.1 : 1.2), F.z);
     if (!hit) to.add(tmp.set(Math.random() - .5, Math.random() * .6 - .1, Math.random() - .5).multiplyScalar(2.4 + d * .05)); tmp.subVectors(to, from).multiplyScalar(hit ? 1 : 1.6); to.copy(from).add(tmp);
-    const t = tracers.find(t => !t.visible) || tracers[0];  t.position.copy(from).lerp(to, .5); t.lookAt(to); t.scale.z = from.distanceTo(to); t.visible = true; t.userData.t = .06; if (hit) g.shot(m.gun.dmg); else g.miss(to);
+    const t = tracers.find(t => !t.visible) || tracers[0];  t.position.copy(from).lerp(to, .5); t.lookAt(to); t.scale.z = from.distanceTo(to); t.visible = true; t.userData.t = .06; if (hit && mate) g.mate.hurt(m.gun.dmg, g); else if (hit) g.shot(m.gun.dmg); else g.miss(to);
   }
   return raid;
 }

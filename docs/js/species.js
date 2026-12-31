@@ -1,4 +1,4 @@
-import { THICKETS } from './world.js?v=4';
+import { THICKETS, FORDS } from './world.js?v=5';
 
 /** fear: runs from hunters. aggro: attacks on sight within this range. charge: attacks when crowded or wounded. */
 export const SPECIES = {
@@ -20,11 +20,14 @@ export const SPECIES = {
   rhino: { name: 'Rhino', pts: 350, hp: 420, walk: 1, run: 11, charge: 18, dmg: 40, reach: 2.9, ram: 12, danger: 'Rhino' },
   elephant: { name: 'Elephant', pts: 400, hp: 560, walk: 1.2, run: 9.5, charge: 16, dmg: 48, reach: 3.6, ram: 14, danger: 'Elephant' }
 };
+/** [kind, count, x, z, spread]. Elephant, rhino, buffalo, giraffe, kudu and cheetah live only across the river from camp. */
 export const HERDS = [
-  ['impala', 11, -45, 55, 14], ['zebra', 9, 45, -45, 14], ['wildebeest', 12, -30, -110, 18], ['giraffe', 5, -95, 15, 16], ['warthog', 4, 38, 42, 6],
-  ['elephant', 5, -150, -80, 15], ['buffalo', 9, 30, 150, 14], ['lion', 5, -120, 110, 9], ['hyena', 6, 25, -190, 8], ['ostrich', 5, -200, 30, 12],
-  ['kudu', 5, -80, -190, 12], ['rhino', 2, -210, -170, 9], ['cheetah', 3, -190, 180, 7], ['hippo', 4, 'r', -70, 7], ['hippo', 4, 'r', 130, 7],
-  ['lion', 4, 200, -40, 9], ['zebra', 8, 210, 80, 16], ['hyena', 6, 220, 170, 8], ['impala', 10, 190, -150, 15], ['elephant', 3, 240, 30, 12], ['rhino', 1, 230, -190, 5], ['wildebeest', 9, 140, 250, 14], ['giraffe', 4, 250, -100, 12],
-  ...THICKETS.flatMap((t, i) => [['baboon', 8 + i % 3 * 2, t.x + t.r * .4, t.z - t.r * .3, 11], ['leopard', i % 2 ? 2 : 1, t.x - t.r * .35, t.z + t.r * .3, 9]]),
-  ...[-230, -160, -110, -30, 5, 45, 85, 180, 240].map(z => ['crocodile', 1, 'r', z, 9])
+  ['impala', 11, -45, 55, 14], ['zebra', 9, 45, -45, 14], ['wildebeest', 12, -20, -130, 18], ['warthog', 4, 36, 40, 6], ['ostrich', 5, -200, 5, 12],
+  ['lion', 5, -120, 118, 9], ['hyena', 6, 15, -200, 8], ['impala', 10, -170, -70, 15], ['zebra', 8, -120, -170, 15], ['wildebeest', 9, -8, 172, 13], ['warthog', 4, -150, 15, 7], ['hyena', 5, -215, -130, 8],
+  ['elephant', 5, 185, 25, 14], ['elephant', 3, 255, -60, 11], ['buffalo', 9, 172, -70, 13], ['giraffe', 5, 225, 95, 14], ['giraffe', 4, 258, -5, 11], ['kudu', 5, 165, -135, 11], ['kudu', 5, 190, 105, 11],
+  ['rhino', 2, 235, -125, 9], ['rhino', 1, 212, -20, 6], ['cheetah', 3, 235, 50, 7], ['lion', 5, 162, 66, 9], ['hyena', 6, 168, 128, 8], ['zebra', 8, 200, -45, 14], ['impala', 10, 150, -30, 12], ['wildebeest', 9, 165, 262, 13],
+  ['hippo', 4, 'r', -92, 7], ['hippo', 4, 'r', 92, 7],
+  ...THICKETS.flatMap((t, i) => [['baboon', 7 + i % 3, t.x + t.r * .45, t.z - t.r * .3, 13], ['baboon', 5, t.x - t.r * .1, t.z + t.r * .55, 9], ['leopard', 1, t.x - t.r * .4, t.z + t.r * .2, 10], ['leopard', i % 2 ? 2 : 1, t.x + t.r * .2, t.z - t.r * .5, 9]]),
+  ...FORDS.map((f, i) => ['crocodile', 5 + i, 'r', f.z, 8, f]),
+  ...[-275, -245, -215, -192, -138, -112, -68, -48, 12, 38, 62, 88, 118, 184, 210, 240, 270].map(z => ['crocodile', 1, 'r', z, 9])
 ];

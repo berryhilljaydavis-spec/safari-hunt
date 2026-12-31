@@ -1,7 +1,7 @@
 import * as THREE from '../lib/three.module.min.js';
-import { Geo, mesh } from './geo.js?v=4';
-import { noiseMap } from './materials.js?v=4';
-import { models, skinned } from './assets.js?v=4';
+import { Geo, mesh } from './geo.js?v=5';
+import { noiseMap } from './materials.js?v=5';
+import { models, skinned } from './assets.js?v=5';
 
 const V = THREE.Vector3, wood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: THREE.DoubleSide }), mats = {};
 const flashMap = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.translate(32, 32); for (let i = 0; i < 9; i++) { const k = g.createLinearGradient(0, 0, 30, 0); k.addColorStop(0, '#fffbe8'); k.addColorStop(.4, '#ffc560cc'); k.addColorStop(1, '#ff7a1000'); g.fillStyle = k; g.rotate(.698); g.beginPath(); g.moveTo(0, -5); g.lineTo(18 + i % 3 * 6, 0); g.lineTo(0, 5); g.fill(); } return new THREE.CanvasTexture(c); })();
@@ -10,7 +10,25 @@ function flashAt(z) { const f = new THREE.Sprite(new THREE.SpriteMaterial({ map:
 const FIT = { rifle: { grip: [0, -.055, 0], fore: [0, -.05, .25], z: .245 }, shotgun: { grip: [0, -.06, 0], fore: [0, -.05, .27], z: .2 }, double: { grip: [0, -.06, -.01], fore: [0, -.045, .22], z: .26 }, sniper: { grip: [0, -.1, .02], fore: [0, -.07, .27], z: .215 }, dmr: { grip: [0, -.09, 0], fore: [0, -.04, .28], z: .2 }, ar15: { grip: [0, -.09, -.03], fore: [0, -.04, .27], z: .2 }, ak: { grip: [0, -.09, -.03], fore: [0, -.04, .27], z: .2 } };
 export function buildGun(kind) {
   const g = new THREE.Group(), m = models[kind], shiny = kind === 'ar15' || kind === 'ak' ? .35 : .15;
-  g.add(mesh(m.geos.near, mats[kind] ||= new THREE.MeshStandardMaterial({ map: m.map, roughness: .5, metalness: shiny })), g.flash = flashAt(m.muzzle)); Object.assign(g, FIT[kind]); return g;
+  Object.assign(g, FIT[kind]); g.muzzle = m.muzzle; g.builtin = ['rifle', 'dmr', 'sniper'].includes(kind);
+  g.add(mesh(m.geos.near, mats[kind] ||= new THREE.MeshStandardMaterial({ map: m.map, roughness: .5, metalness: shiny })), g.flash = flashAt(m.muzzle)); return g;
+}
+const kitMat = new THREE.MeshStandardMaterial({ color: '#191a1b', roughness: .42, metalness: .55 }), lensMat = new THREE.MeshStandardMaterial({ color: '#241a3a', roughness: .05, metalness: .9 }), rails = {};
+/** Highest point of the gun over the receiver, where a scope mounts. */
+function railOf(kind) {
+  if (rails[kind] !== undefined) return rails[kind]; const p = models[kind].geos.near.attributes.position; let y = 0; for (let i = 0; i < p.count; i++) if (p.getZ(i) > .02 && p.getZ(i) < .12 && Math.abs(p.getX(i)) < .02) y = Math.max(y, p.getY(i)); return rails[kind] = y;
+}
+/** Shows the fitted suppressor and scope on a gun. */
+export function dress(g, kind, scope, quiet) {
+  const key = `${scope}|${quiet}`; if (g.kit?.key === key) return; if (g.kit) g.remove(g.kit); const k = g.kit = new THREE.Group(); k.key = key; g.add(k); g.flash.position.z = g.muzzle + (quiet ? .3 : .12); g.flash.scale.setScalar(quiet ? .1 : .34);
+  const tube = (r1, r2, l, y, z, m = kitMat) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, l, 20).rotateX(Math.PI / 2), m); c.position.set(0, y, z); c.castShadow = true; k.add(c); return c; }, box = (w, h, l, y, z) => { const c = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), kitMat); c.position.set(0, y, z); c.castShadow = true; k.add(c); };
+  if (quiet) { tube(.021, .021, .2, 0, g.muzzle + .07); tube(.0225, .0225, .02, 0, g.muzzle - .02); tube(.0225, .0225, .015, 0, g.muzzle + .16); }
+  if (scope && !(g.builtin && scope !== 'heat')) {
+    const y = railOf(kind) + (g.builtin ? .012 : .03), z = .06; box(.018, .03, .09, y - .022, z);
+    if (scope === 'sight') { box(.036, .04, .06, y + .008, z); const l = tube(.014, .014, .062, y + .012, z, lensMat); l.castShadow = false; }
+    else if (scope === 'heat') { box(.05, .052, .15, y + .014, z); tube(.027, .024, .05, y + .016, z + .09); tube(.022, .022, .052, y + .016, z + .091, lensMat); tube(.02, .017, .04, y + .016, z - .09); }
+    else { const n = scope === 'long' ? 1.25 : 1; tube(.0135, .0135, .22 * n, y + .012, z); tube(.023, .0135, .07, y + .012, z + .12 * n); tube(.0135, .019, .06, y + .012, z - .12 * n); tube(.021, .021, .004, y + .012, z + .156 * n, lensMat); box(.012, .05, .014, y + .02, z); }
+  }
 }
 
 const S = new V(), T = new V(), E = new V(), D = new V(), Q = new THREE.Quaternion(), QI = new THREE.Quaternion(), POLE = new V();
@@ -35,6 +53,7 @@ export function buildHuman(kind, guns, tint) {
   const o = {
     root, body, bones, arms, gun: null, kind: '', st,
     hold(g) { if (!held[g]) { held[g] = buildGun(g); held[g].position.set(-.13, .07, held[g].z); arms.add(held[g]); } for (const k in held) held[k].visible = k === g; o.gun = held[g]; o.kind = g; },
+    dress(scope, quiet) { dress(o.gun, o.kind, scope, quiet); },
     /**
      * Full-body pose. Feet are planted by inverse kinematics while the hips, chest and arms counter-move.
      * s: { speed, x, z (travel direction in body space), turn, aim, pitch, look, sit, reload (0-1 or null), kick, still, foot(side, forward) }

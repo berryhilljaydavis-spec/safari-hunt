@@ -1,9 +1,9 @@
 import * as THREE from '../lib/three.module.min.js';
-import { rr } from './geo.js?v=4';
-import { ground, riverDist, riverX, collide, WATER, BOUND, lerp } from './world.js?v=4';
-import { SPECIES, HERDS } from './species.js?v=4';
-import { models, skinned } from './assets.js?v=4';
-import { sfx } from './audio.js?v=4';
+import { rr } from './geo.js?v=5';
+import { ground, riverDist, riverX, riverBar, fordAt, alongFord, collide, WATER, BOUND, lerp } from './world.js?v=5';
+import { SPECIES, HERDS } from './species.js?v=5';
+import { models, skinned } from './assets.js?v=5';
+import { sfx } from './audio.js?v=5';
 
 const tmp = new THREE.Vector3(), turn = (a, b, m) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + Math.max(-m, Math.min(m, d)); };
 export { turn };
@@ -12,7 +12,7 @@ export { turn };
 const GRAZE = { giraffe: .35, zebra: .95, impala: 1, kudu: .7, wildebeest: .45, buffalo: .1, elephant: .12, rhino: .3, hippo: .3, warthog: .35, ostrich: 1.2, cheetah: .1 };
 class Animal {
   constructor(kind, herd, i, scene) {
-    this.kind = kind; this.spec = SPECIES[kind]; this.herd = herd;
+    this.kind = kind; this.spec = SPECIES[kind]; this.herd = herd; this.i = i;
     const m = this.model = models[kind === 'lion' && i > 0 ? 'lioness' : kind];
     this.scale = rr(.92, 1.08) * (['elephant', 'zebra', 'giraffe'].includes(kind) && i > 2 && i % 3 === 0 ? .65 : 1);
     this.root = new THREE.Group(); this.tilt = new THREE.Group(); this.root.add(this.tilt); this.tilt.scale.setScalar(this.scale);
@@ -24,7 +24,7 @@ class Animal {
   place() {
     const h = this.herd, a = rr(0, 6.28), r = Math.sqrt(rr(0, 1)) * h.r;
     this.p.set(h.x + Math.cos(a) * r, 0, h.z + Math.sin(a) * r);
-    if (this.kind === 'crocodile') { this.p.z = h.z; this.p.x = riverX(h.z) + rr(-4, 4); }
+    if (this.kind === 'crocodile') { this.p.z = h.z + (h.ford ? (h.list ? h.list.indexOf(this) : this.i) / (h.n - 1) * 16 - 8 : 0); this.p.x = riverX(this.p.z) + rr(-5, 5); }
     collide(this.p, .5);
     this.yaw = rr(0, 6.28); this.hp = this.spec.hp; this.state = 'idle'; this.t = rr(0, 5); this.speed = 0; this.phase = rr(0, 6); this.graze = 0; this.dead = 0; this.cool = 0; this.lunge = 0; this.goal = null; this.pitch = 0; this.anger = 0; this.lost = 0;
     this.tilt.rotation.set(0, 0, 0); this.tilt.position.y = 0; this.root.visible = true; this.y = null;
@@ -42,7 +42,7 @@ class Animal {
       if (this.kind === 'crocodile') { this.tilt.rotation.z = 3 * k * this.fall; this.tilt.position.y = .55 * k; }
       if (this.dead > 22) this.tilt.position.y -= (this.dead - 22) * .5;
       if (this.dead > 25) this.root.visible = false;
-      if (this.dead > 40 && Math.hypot(this.herd.x - foe.x, this.herd.z - foe.z) > 130) this.place();
+      if (this.dead > 40 && !this.herd.ford && Math.hypot(this.herd.x - foe.x, this.herd.z - foe.z) > 130) this.place();
       return;
     }
     // Far animals stay dormant.
@@ -112,7 +112,11 @@ class Animal {
     // Keep bodies from passing through the hunter.
     const gap = this.model.length * .36 * this.scale + .3;
     if (onFoot && !g.over && d < gap && d > .01) { p.x -= dx / d * (gap - d); p.z -= dz / d * (gap - d); }
-    if (this.speed > .1) collide(p, this.radius * .6);
+    if (this.speed > .1) {
+      collide(p, this.radius * .6);
+      if (croc) { const f = fordAt(p.x, p.z), a = alongFord(f, p.x, p.z), mine = this.herd.ford === f; if (mine ? Math.abs(a) > 13 : !this.herd.ford && Math.abs(a) < 17 && rd < 24 && Math.hypot(p.x - f.x, p.z - f.z) < 40) p.z += (mine ? -1 : 1) * Math.sign(a) * 3 * dt; }
+      else if (this.kind !== 'hippo') riverBar(p);
+    }
 
     const L = this.model.length * .35, sx = Math.sin(this.yaw) * L, sz = Math.cos(this.yaw) * L, gy = ground(p.x, p.z), swim = this.kind === 'hippo' ? WATER - .95 : croc ? WATER - (d < 40 && this.state !== 'attack' ? .4 : .3) : -99;
     const y = Math.max(gy, swim); this.y = this.y === null ? y : lerp(this.y, y, Math.min(1, dt * 10)); p.y = this.y;
@@ -170,13 +174,13 @@ class Animal {
 }
 
 class Herd {
-  constructor([kind, n, x, z, r], scene) {
-    this.kind = kind; this.x = x === 'r' ? riverX(z) : x; this.z = z; this.r = r;
+  constructor([kind, n, x, z, r, ford], scene) {
+    this.kind = kind; this.n = n; this.ford = ford; this.x = x === 'r' ? riverX(z) : x; this.z = z; this.r = r;
     this.list = Array.from({ length: n }, (_, i) => new Animal(kind, this, i, scene));
   }
   flee(t = 7) { if (this.kind === 'baboon' && this.list.some(a => !a.dead && a.state !== 'flee')) sfx.call('baboon', this.list.find(a => !a.dead).p); else if (this.list.some(a => !a.dead && a.state !== 'flee')) { const a = this.list.find(a => !a.dead); if (sfx.speaks(this.kind)) sfx.call(this.kind, a.p, .8); } for (const a of this.list) if (!a.dead && a.state !== 'flee') { a.set('flee', t + Math.random() * 3); a.jit = (Math.random() - .5) * .7; a.goal = null; } }
   attack(g, only) {
-    let fresh = false;
+    let fresh = false; if (this.ford && this.list.filter(a => !a.dead && a.state === 'attack').length > 1) return;
     // Lions and hyenas attack together; heavy animals charge one at a time.
     for (const a of this.list) if (!a.dead && a.state !== 'attack' && (this.pack() || a === only || (!only && a === this.nearest(g.focus)))) { a.set('attack'); a.goal = null; a.lost = 0; fresh = true; }
     if (fresh) g.attacked(this.list.find(a => a.state === 'attack'));
@@ -190,14 +194,16 @@ export function createAnimals(scene) {
   return {
     herds, all,
     update(dt, g) { for (const a of all) a.update(dt, g); },
-    reset() { for (const a of all) a.place(); },
+    reset() { for (const h of herds) if (h.ford) h.ford.open = false; for (const a of all) a.place(); },
+    /** Crocodiles still holding a crossing. */
+    guards: f => herds.find(h => h.ford === f).list.filter(a => !a.dead).length,
     /** Gunfire scares prey and angers whatever was wounded. */
-    noise(p, target, g) {
+    noise(p, target, g, reach = 95) {
       for (const h of herds) {
-        const near = h.list.some(a => !a.dead && Math.hypot(a.p.x - p.x, a.p.z - p.z) < 95), hitHere = target?.herd === h;
+        const near = h.list.some(a => !a.dead && Math.hypot(a.p.x - p.x, a.p.z - p.z) < reach), hitHere = target?.herd === h;
         if (!near && !hitHere) continue;
         if (SPECIES[h.kind].fear) h.flee(9);
-        else if (hitHere) { if (!target.dead) target.provoke(); const close = Math.hypot(target.p.x - p.x, target.p.z - p.z) < 80; if (close || !target.dead) h.attack(g, target); }
+        else if (hitHere) { if (!target.dead) target.provoke(); const close = Math.hypot(target.p.x - p.x, target.p.z - p.z) < Math.min(80, reach); if (close || !target.dead) h.attack(g, target); }
       }
     }
   };

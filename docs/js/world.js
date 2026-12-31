@@ -1,7 +1,7 @@
 import * as THREE from '../lib/three.module.min.js';
-import { Geo, rnd, rr, mesh } from './geo.js?v=4';
-import { surface, groundMaterial, foliage, skyMaterial, waterMaterial, contactMaterial, viewer, tex, rockMaterial, barkMaterial } from './materials.js?v=4';
-import { models, bytes, unpack } from './assets.js?v=4';
+import { Geo, rnd, rr, mesh } from './geo.js?v=5';
+import { surface, groundMaterial, foliage, skyMaterial, waterMaterial, contactMaterial, viewer, tex, rockMaterial, barkMaterial } from './materials.js?v=5';
+import { models, bytes, unpack } from './assets.js?v=5';
 
 export const loadFlora = () => Promise.all(['acacia', 'olive', 'rock'].map(async n => { models[n] = unpack(await bytes(n + '.bin')); }));
 
@@ -14,6 +14,23 @@ export const riverX = z => 95 + 45 * Math.sin(z * .013) + 18 * Math.sin(z * .034
 const riverSlope = z => .585 * Math.cos(z * .013) + .612 * Math.cos(z * .034 + 1);
 export const riverDist = (x, z) => Math.abs(x - riverX(z)) / Math.hypot(1, riverSlope(z));
 
+/** The only shallow places where the river can be crossed. The water is too deep to walk or drive through anywhere else. */
+export const FORDS = [-20, 152, -165].map((z, i) => ({ i, z, x: riverX(z), slope: riverSlope(z), name: ['Camp crossing', 'North crossing', 'South crossing'][i], open: false }));
+const FORD_W = 10;
+/** Metres along the river from the middle of a crossing. */
+export const alongFord = (f, x, z) => ((x - f.x) * f.slope + (z - f.z)) / Math.hypot(1, f.slope);
+export function fordAt(x, z) { let best = FORDS[0], m = 1e9; for (const f of FORDS) { const d = Math.hypot(x - f.x, z - f.z); if (d < m) { m = d; best = f; } } return best; }
+/** True on the track leading to a crossing, which stays free of trees and rocks. */
+const onRoad = (x, z) => riverDist(x, z) < 48 && Math.abs(alongFord(fordAt(x, z), x, z)) < FORD_W + 3;
+const shallow = (x, z) => { const f = fordAt(x, z); return 1 - smooth(FORD_W - 1, FORD_W + 7, Math.abs(alongFord(f, x, z))); };
+/** Keeps walkers and trucks out of deep water, and off a crossing until its crocodiles are dead. Returns the crossing or true when it pushed them back. */
+export function riverBar(p, pad = 0) {
+  const lim = 8.5 + pad, d = riverDist(p.x, p.z); if (d >= lim) return false;
+  const f = fordAt(p.x, p.z), a = alongFord(f, p.x, p.z), w = FORD_W - pad, near = Math.hypot(p.x - f.x, p.z - f.z) < 30, n = Math.hypot(1, f.slope);
+  if (near && f.open && Math.abs(a) < w + 1.5) { const over = a - Math.max(-w, Math.min(w, a)); p.x -= over * f.slope / n; p.z -= over / n; return false; }
+  const s = riverSlope(p.z), k = Math.hypot(1, s), side = Math.sign(p.x - riverX(p.z)) || 1; p.x += side * (lim - d) / k; p.z -= side * (lim - d) * s / k; return near && !f.open && Math.abs(a) < w + 5 ? f : true;
+}
+
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 function noise(x, y) {
   const i = Math.floor(x), j = Math.floor(y), f = smooth(0, 1, x - i), g = smooth(0, 1, y - j);
@@ -22,15 +39,15 @@ function noise(x, y) {
 export { noise, hash };
 
 /** Dense woodland where baboons and leopards live. Each has a winding trail through it. */
-export const THICKETS = [[-70, -55, 34, .7], [55, 98, 30, 2.2], [-70, 200, 36, 1.2], [200, 215, 36, .3], [170, -235, 34, 1.9], [-235, 85, 38, 2.7]].map(([x, z, r, a]) => ({ x, z, r, a }));
+export const THICKETS = [[-78, -62, 58, .7], [48, 100, 42, 2.2], [-75, 205, 62, 1.2], [205, 190, 54, .3], [178, -215, 54, 1.9], [-232, 80, 64, 2.7]].map(([x, z, r, a]) => ({ x, z, r, a }));
 /** 0 outside, rising to 1 in the heart of a thicket. */
 export function cover(x, z) { let m = 0; for (const t of THICKETS) { const d = Math.hypot(x - t.x, z - t.z); if (d < t.r + 8) m = Math.max(m, 1 - smooth(t.r - 8, t.r + 7, d + (noise(x * .12, z * .12) - .5) * 9)); } return m; }
-function onTrail(x, z) { for (const t of THICKETS) { const c = Math.cos(t.a), s = Math.sin(t.a), u = (x - t.x) * c + (z - t.z) * s, w = (z - t.z) * c - (x - t.x) * s; if (Math.abs(u) < t.r + 8 && Math.abs(w - Math.sin(u * .11) * 5) < 2.7) return true; } return false; }
+function onTrail(x, z) { for (const t of THICKETS) { const c = Math.cos(t.a), s = Math.sin(t.a), u = (x - t.x) * c + (z - t.z) * s, w = (z - t.z) * c - (x - t.x) * s; if ((Math.abs(u) < t.r + 8 && Math.abs(w - Math.sin(u * .11) * 5) < 2.7) || (Math.abs(w) < t.r + 8 && Math.abs(u - Math.sin(w * .09 + 1) * 6) < 2.4)) return true; } return false; }
 function rawHeight(x, z) {
   const d = riverDist(x, z), r = Math.hypot(x, z);
   let h = Math.max(0, noise(x * .012 + 9, z * .012 + 4) * 9 - 2) + noise(x * .05, z * .05) * 1.1;
   h *= smooth(14, 70, d) * lerp(.15, 1, smooth(18, 60, r));
-  h -= 2.6 * (1 - smooth(5, 15, d));
+  h -= lerp(4.6, 1.36, shallow(x, z)) * (1 - smooth(5, 15, d));
   return h + smooth(BOUND, 400, r) * 10 * smooth(10, 40, d);
 }
 const H = new Float32Array((N + 1) ** 2);
@@ -85,12 +102,12 @@ export function buildWorld(scene) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aux', new THREE.Float32BufferAttribute(aux, 3)); g.computeVertexNormals();
   const land = new THREE.Mesh(g, groundMaterial()); land.receiveShadow = true; scene.add(land);
 
-  const wv = [], wu = [], wi = [], cols = 6, rows = 200;
+  const wv = [], wu = [], wi = [], cols = 6, rows = 400;
   for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
-    const z = j / rows * SIZE - SIZE / 2; wv.push(riverX(z) + (i / cols - .5) * 28 * Math.hypot(1, riverSlope(z)), WATER, z); wu.push(i / cols, z);
+    const z = j / rows * SIZE - SIZE / 2; wv.push(riverX(z) + (i / cols - .5) * 28 * Math.hypot(1, riverSlope(z)), WATER, z); wu.push(i / cols, z, shallow(riverX(z) + (i / cols - .5) * 28, z));
     if (j < rows && i < cols) { const k = j * (cols + 1) + i, l = k + cols + 1; wi.push(k, l, k + 1, k + 1, l, l + 1); }
   }
-  const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wv, 3)); wg.setAttribute('uv2x', new THREE.Float32BufferAttribute(wu, 2)); wg.setIndex(wi);
+  const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wv, 3)); wg.setAttribute('uv2x', new THREE.Float32BufferAttribute(wu, 3)); wg.setIndex(wi);
   scene.add(new THREE.Mesh(wg, waterMaterial()));
 
   const sky = new THREE.Mesh(new THREE.SphereGeometry(700, 32, 16), skyMaterial()); sky.renderOrder = -2; scene.add(sky);
@@ -119,7 +136,7 @@ function spots(n, ok, scale, r, blot) {
   const out = [];
   for (let tries = 0; out.length < n && tries < n * 30; tries++) {
     const x = rr(-370, 370), z = rr(-370, 370);
-    if (Math.hypot(x, z) < 26 || riverDist(x, z) < 15 || cover(x, z) > .05 || !ok(x, z)) continue;
+    if (Math.hypot(x, z) < 26 || riverDist(x, z) < 15 || cover(x, z) > .05 || onRoad(x, z) || !ok(x, z)) continue;
     place(out, x, z, scale, r, blot);
   }
   return out;
@@ -130,7 +147,7 @@ function thicket(gap, scale, r, blot, clear = 0, inner = 0) {
   const out = [];
   for (const t of THICKETS) for (let x = -t.r - 6; x < t.r + 6; x += gap) for (let z = -t.r - 6; z < t.r + 6; z += gap) {
     const px = t.x + x + rr(-.38, .38) * gap, pz = t.z + z + rr(-.38, .38) * gap, c = cover(px, pz);
-    if (c < .3 + inner || rnd() > c + .25 || onTrail(px, pz) || riverDist(px, pz) < 15 || (clear && (onTrail(px + clear, pz) || onTrail(px - clear, pz) || onTrail(px, pz + clear) || onTrail(px, pz - clear)))) continue;
+    if (c < .3 + inner || rnd() > c + .25 || onTrail(px, pz) || onRoad(px, pz) || riverDist(px, pz) < 15 || (clear && (onTrail(px + clear, pz) || onTrail(px - clear, pz) || onTrail(px, pz + clear) || onTrail(px, pz - clear)))) continue;
     place(out, px, pz, scale, r, blot);
   }
   return out;

@@ -1,15 +1,15 @@
 // Every sound is a recording from assets/snd, except the mixed 'big' rifle. Sources are listed in credits.html.
-const FILES = 'rifle ar1 ar2 ak1 ak2 ak3 shotgun1 shotgun2 big far bolt pump reload_ar reload_bolt dry grab hit hit2 dirt1 dirt2 whiz fall step1 step2 step3 step4 step5 start idle mid high door horn crash clang hurt1 hurt2 hurt3 hurt4 savanna river forest lion1 lion2 lion3 hyena1 hyena2 leopard elephant1 elephant2 baboon1 baboon2 baboon3 crocodile hippo buffalo1 buffalo2 rhino zebra impala wildebeest warthog cash coins'.split(' ');
-const LOOPS = { idle: 5.4, mid: 5.4, high: 5.4, savanna: 26, river: 22, forest: 24 };
+const FILES = 'rifle ar1 ar2 ak1 ak2 ak3 shotgun1 shotgun2 big far bolt pump reload_ar reload_bolt dry grab hit hit2 dirt1 dirt2 whiz fall step1 step2 step3 step4 step5 start idle mid high door horn crash clang hurt1 hurt2 hurt3 hurt4 savanna river forest fire heart boom sup lion1 lion2 lion3 hyena1 hyena2 leopard elephant1 elephant2 baboon1 baboon2 baboon3 crocodile hippo buffalo1 buffalo2 rhino zebra impala wildebeest warthog cash coins'.split(' ');
+const LOOPS = { idle: 5.4, mid: 5.4, high: 5.4, savanna: 26, river: 22, forest: 24, fire: 11.8, heart: 3.9 };
 const CALLS = { lion: [['lion1', 'lion3', 'lion2'], 1], hyena: [['hyena1', 'hyena2'], .9], leopard: [['leopard'], .9], elephant: [['elephant1', 'elephant2'], 1], baboon: [['baboon1', 'baboon2', 'baboon3'], .8], crocodile: [['crocodile'], .8], hippo: [['hippo'], .9], buffalo: [['buffalo1', 'buffalo2'], .8], rhino: [['rhino'], .8], zebra: [['zebra'], .7], impala: [['impala'], .6], wildebeest: [['wildebeest'], .6], warthog: [['warthog'], .7] };
-let ac, out, bus, mine, theirs, places, muted = false, hushed = false;
+let ac, out, lens, warp = 1, bus, mine, theirs, places, muted = false, hushed = false;
 try { muted = localStorage.getItem('safari-muted') === '1'; } catch {}
 const raw = {}, clips = {}, live = {}, ear = { x: 0, z: 0, fx: 0, fz: -1 }, pick = a => a[Math.random() * a.length | 0], rnd = (a, b) => a + Math.random() * (b - a);
 
 /** Downloads in the background once the game itself has loaded. */
 export async function preload() {
   const todo = [...FILES];
-  await Promise.all([0, 1, 2, 3].map(async () => { for (let f; (f = todo.shift());) { try { const r = await fetch(`assets/snd/${f}.mp3?v=4`); if (r.ok) { raw[f] = await r.arrayBuffer(); decode(f); } } catch {} } }));
+  await Promise.all([0, 1, 2, 3].map(async () => { for (let f; (f = todo.shift());) { try { const r = await fetch(`assets/snd/${f}.mp3?v=5`); if (r.ok) { raw[f] = await r.arrayBuffer(); decode(f); } } catch {} } }));
 }
 function decode(f) {
   if (!ac || !raw[f] || clips[f]) return; const data = raw[f]; delete raw[f];
@@ -25,8 +25,8 @@ export function unlock() {
       // Without this an iPhone on silent mode plays nothing.
       if (navigator.audioSession) navigator.audioSession.type = 'playback';
       ac = new (window.AudioContext || window.webkitAudioContext)(); out = ac.createGain(); out.gain.value = muted ? 0 : .9;
-      const c = ac.createDynamicsCompressor(); c.threshold.value = -10; c.ratio.value = 6; c.attack.value = .002; c.release.value = .18; out.connect(c).connect(ac.destination);
-      bus = ac.createGain(); bus.connect(out); mine = motor(.5); theirs = motor(.5); places = { savanna: track('savanna', bus), river: track('river', bus), forest: track('forest', bus) };
+      const c = ac.createDynamicsCompressor(); c.threshold.value = -10; c.ratio.value = 6; c.attack.value = .002; c.release.value = .18; lens = ac.createBiquadFilter(); lens.type = 'lowpass'; lens.frequency.value = 20000; out.connect(lens).connect(c).connect(ac.destination);
+      bus = ac.createGain(); bus.connect(out); mine = motor(.5); theirs = motor(.5); places = { savanna: track('savanna', bus), river: track('river', bus), forest: track('forest', bus), fire: track('fire', bus), heart: track('heart', bus) };
       Object.keys(raw).forEach(decode);
     }
     if (ac.state !== 'running') ac.resume();
@@ -44,7 +44,7 @@ function place(p) { const x = p.x - ear.x, z = p.z - ear.z, d = Math.hypot(x, z)
 /** o: v volume, rate, vary, at (world position), near (distance heard at full volume), delay, group and max voices in it. */
 function play(name, o = {}) {
   const c = clips[name]; if (!c || ac.state !== 'running') return; let v = o.v ?? 1, t = ac.currentTime + (o.delay || 0), end;
-  const s = ac.createBufferSource(), g = ac.createGain(), vary = o.vary ?? .04; s.buffer = c.b; s.playbackRate.value = (o.rate || 1) * rnd(1 - vary, 1 + vary); s.connect(g); end = g;
+  const s = ac.createBufferSource(), g = ac.createGain(), vary = o.vary ?? .04; s.buffer = c.b; s.playbackRate.value = warp * (o.rate || 1) * rnd(1 - vary, 1 + vary); s.connect(g); end = g;
   if (o.at) {
     const { d, pan } = place(o.at), near = o.near || 8; v *= near / Math.max(near, d); t += d / 343; if (v < .012) return;
     if (d > 12) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.max(900, 15000 * Math.exp(-d / 70)); end.connect(f); end = f; }
@@ -59,7 +59,7 @@ function track(name, to) {
   const g = ac.createGain(); g.gain.value = 0; g.connect(to); let s;
   return { set(v, rate = 1, ease = .12) {
     if (!s && clips[name] && v > 0) { s = ac.createBufferSource(); s.buffer = clips[name].b; s.loop = true; s.loopStart = .1; s.loopEnd = .1 + LOOPS[name]; s.connect(g); s.start(0, .1 + Math.random() * LOOPS[name]); }
-    const t = ac.currentTime; g.gain.setTargetAtTime(v, t, ease); if (s) s.playbackRate.setTargetAtTime(rate, t, ease);
+    const t = ac.currentTime; g.gain.setTargetAtTime(v, t, ease); if (s) s.playbackRate.setTargetAtTime(name === 'heart' ? rate : rate * warp, t, ease);
   } };
 }
 /** Three steady engine speeds blended by revs, which climb and drop through four gears. */
@@ -78,6 +78,12 @@ function motor(level) {
 }
 export function engine(on, speed, push) { if (ac) mine(on, speed, push); }
 export function gangEngine(on, speed, at) { if (ac) theirs(on, speed, .4, at); }
+/** Slow motion: everything drops in pitch and dulls, leaving the hunter's heartbeat. */
+export function slowSound(on) {
+  if (!ac) return; warp = on ? .5 : 1; lens.frequency.setTargetAtTime(on ? 1500 : 20000, ac.currentTime, on ? .12 : .3); places.heart.set(on ? .9 : 0, 1.15, .15); placeT = 0;
+}
+/** Loudness of the nearest fire, by its distance in metres. */
+export function blaze(d) { if (ac) places.fire.set(d < 45 ? .9 * (6 / Math.max(6, d)) : 0, 1, .3); }
 let placeT = 0;
 /** river: metres to the water. wood: 0 in the open, 1 deep in brush. */
 export function surroundings(river, wood) {
@@ -91,7 +97,8 @@ const GUN = {
 };
 const RELOAD = { ar15: ['reload_ar', 3.1], ak: ['reload_ar', 3.1], dmr: ['reload_ar', 3.1], rifle: ['reload_bolt', 2.5], sniper: ['reload_bolt', 2.5], double: ['reload_bolt', 2.5] };
 export const sfx = {
-  shot(kind) { GUN[kind]?.(); },
+  shot(kind, quiet) { if (quiet) play('sup', { v: .5, group: 'gun', rate: { sniper: .85, rifle: .95, shotgun: .8 }[kind] || 1.1, max: 6 }); else GUN[kind]?.(); },
+  boom(p) { play('boom', { at: p, near: 45, vary: .02, max: 2 }); play('crash', { v: .5, at: p, near: 20, rate: .7, delay: .15 }); },
   cycle(kind) { kind === 'shotgun' ? play('pump', { v: .6, rate: 1.15 }) : play('bolt', { v: .55, rate: kind === 'sniper' ? 1.35 : 1.7 }); },
   reload(kind, time) { if (kind === 'shotgun') { for (let i = 0; i < 3; i++) play('grab', { v: .4, rate: 1.5, delay: i * time / 4, group: 'load' }); play('pump', { v: .6, delay: time * .75 }); return; } const [f, len] = RELOAD[kind]; play(f, { v: .6, vary: 0, rate: Math.min(2.2, Math.max(.8, len / time)), group: 'load', max: 1 }); },
   enemy(p, kind) { const { d } = place(p), n = { shotgun: 'shotgun2', rifle: 'rifle', sniper: 'rifle', ar15: 'ar1' }[kind] || pick(['ak1', 'ak2', 'ak3']); play(n, { v: .8, at: p, near: 14, group: 'foe', max: 6 }); if (d > 15) play('far', { v: Math.min(.4, d / 90), at: p, near: 60, group: 'foefar', max: 4 }); },

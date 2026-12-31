@@ -8,8 +8,20 @@ export const WEAPONS = {
   dmr: { name: 'Marksman rifle', mag: 10, wait: .28, hurt: 95, head: 280, reload: 2, kick: .024, fov: 34, zooms: [4, 8], spread: .012, range: 450, cost: 3000, from: 5, about: 'Fast follow-up shots at long range' },
   sniper: { name: 'Sniper rifle', mag: 5, wait: 1.25, hurt: 260, head: 900, reload: 2.4, kick: .05, fov: 34, zooms: [6, 10, 16], bolt: true, spread: .016, range: 450, cost: 5000, from: 6, about: 'Longest scope, one-shot power' }
 };
+/** Parts bought once per gun. Each gun carries one part per slot. */
+export const MODS = {
+  sight: { slot: 'scope', name: '2x combat sight', about: 'Quick, clear aim at close range', cost: 250, from: 1, zooms: () => [2], fits: ['shotgun', 'ak', 'ar15', 'double'] },
+  mid: { slot: 'scope', name: '4x to 8x hunting scope', about: 'Two zoom levels', cost: 600, from: 2, zooms: () => [4, 8], fits: ['rifle', 'ak', 'ar15', 'double'] },
+  long: { slot: 'scope', name: 'Long-range scope', about: 'Reaches the farthest targets', cost: 900, from: 2, zooms: k => k === 'sniper' ? [8, 16, 24] : k === 'dmr' ? [4, 8, 16] : [4, 8, 12], fits: ['rifle', 'ak', 'ar15', 'dmr', 'sniper'] },
+  heat: { slot: 'scope', name: 'Thermal scope', about: 'Animals and poachers glow white, even in brush', cost: 2000, from: 4, zooms: () => [3, 8], fits: ['rifle', 'ak', 'ar15', 'dmr', 'sniper'] },
+  quiet: { slot: 'muzzle', name: 'Suppressor', about: 'Shots scare animals within 28 m instead of 95 m', cost: 700, from: 2, fits: ['rifle', 'shotgun', 'ak', 'ar15', 'dmr', 'sniper'] },
+  hunt: { slot: 'ammo', name: 'Hunting rounds', about: '35% more damage to animals', cost: 500, from: 1 },
+  pierce: { slot: 'ammo', name: 'Armor-piercing rounds', about: 'Ignores body armor, 3x damage to trucks, 30% more to thick-skinned animals. Passes through the first target', cost: 1100, from: 3 }
+};
+export const SLOTS = { scope: 'Scope', muzzle: 'Muzzle', ammo: 'Ammo' }, THICK = ['elephant', 'rhino', 'hippo', 'buffalo', 'crocodile'];
+export const modsFor = k => Object.keys(MODS).filter(m => !MODS[m].fits || MODS[m].fits.includes(k));
 export const UPGRADES = {
-  scope: { name: 'Long-range rifle scope', about: 'Adds 8x and 12x zoom to the hunting rifle', cost: 900, from: 2 },
+  mate: { name: 'Sidekick', about: 'Follows you on foot, rides in the truck and shoots at poachers and attacking animals', cost: 1000, from: 3 },
   armor: { name: 'Body armor', about: 'All attacks hurt you 25% less', cost: 1300, from: 3 }
 };
 /** Guns the gang carries, by how many gangs have been beaten so far. They drop what they carry. */

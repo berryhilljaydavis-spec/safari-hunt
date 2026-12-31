@@ -1,6 +1,6 @@
 import * as THREE from '../lib/three.module.min.js';
-import { Geo, rr } from './geo.js?v=3';
-import { surface } from './materials.js?v=3';
+import { Geo, rr } from './geo.js?v=4';
+import { surface } from './materials.js?v=4';
 
 /** No free scanned ostrich exists, so this one is sculpted here and dressed in feather cards. */
 export function buildOstrich(hairMap) {

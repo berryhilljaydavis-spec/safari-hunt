@@ -1,4 +1,4 @@
-import { WEAPONS, UPGRADES } from './weapons.js?v=3';
+import { WEAPONS, UPGRADES } from './weapons.js?v=4';
 
 const KEY = 'safari-save', BIG = ['lion', 'leopard', 'elephant', 'rhino', 'buffalo'];
 const fresh = () => ({ v: 1, points: 0, xp: 0, guns: ['rifle'], up: [], gun: 'rifle', last: null, species: [], done: [], stats: { kills: 0, heads: 0, far: 0, raids: 0, foes: 0 }, look: 1, assist: true });

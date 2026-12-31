@@ -1,9 +1,9 @@
 import * as THREE from '../lib/three.module.min.js';
-import { rr } from './geo.js?v=3';
-import { ground, riverDist, riverX, collide, WATER, BOUND, lerp } from './world.js?v=3';
-import { SPECIES, HERDS } from './species.js?v=3';
-import { models, skinned } from './assets.js?v=3';
-import { sfx } from './audio.js?v=3';
+import { rr } from './geo.js?v=4';
+import { ground, riverDist, riverX, collide, WATER, BOUND, lerp } from './world.js?v=4';
+import { SPECIES, HERDS } from './species.js?v=4';
+import { models, skinned } from './assets.js?v=4';
+import { sfx } from './audio.js?v=4';
 
 const tmp = new THREE.Vector3(), turn = (a, b, m) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + Math.max(-m, Math.min(m, d)); };
 export { turn };
@@ -174,7 +174,7 @@ class Herd {
     this.kind = kind; this.x = x === 'r' ? riverX(z) : x; this.z = z; this.r = r;
     this.list = Array.from({ length: n }, (_, i) => new Animal(kind, this, i, scene));
   }
-  flee(t = 7) { if (this.kind === 'baboon' && this.list.some(a => !a.dead && a.state !== 'flee')) sfx.call('baboon'); for (const a of this.list) if (!a.dead && a.state !== 'flee') { a.set('flee', t + Math.random() * 3); a.jit = (Math.random() - .5) * .7; a.goal = null; } }
+  flee(t = 7) { if (this.kind === 'baboon' && this.list.some(a => !a.dead && a.state !== 'flee')) sfx.call('baboon', this.list.find(a => !a.dead).p); else if (this.list.some(a => !a.dead && a.state !== 'flee')) { const a = this.list.find(a => !a.dead); if (sfx.speaks(this.kind)) sfx.call(this.kind, a.p, .8); } for (const a of this.list) if (!a.dead && a.state !== 'flee') { a.set('flee', t + Math.random() * 3); a.jit = (Math.random() - .5) * .7; a.goal = null; } }
   attack(g, only) {
     let fresh = false;
     // Lions and hyenas attack together; heavy animals charge one at a time.

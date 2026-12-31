@@ -1,7 +1,7 @@
 import * as THREE from '../lib/three.module.min.js';
-import { Geo, rnd, rr, mesh } from './geo.js?v=3';
-import { surface, groundMaterial, foliage, skyMaterial, waterMaterial, contactMaterial, viewer, tex, rockMaterial, barkMaterial } from './materials.js?v=3';
-import { models, bytes, unpack } from './assets.js?v=3';
+import { Geo, rnd, rr, mesh } from './geo.js?v=4';
+import { surface, groundMaterial, foliage, skyMaterial, waterMaterial, contactMaterial, viewer, tex, rockMaterial, barkMaterial } from './materials.js?v=4';
+import { models, bytes, unpack } from './assets.js?v=4';
 
 export const loadFlora = () => Promise.all(['acacia', 'olive', 'rock'].map(async n => { models[n] = unpack(await bytes(n + '.bin')); }));
 

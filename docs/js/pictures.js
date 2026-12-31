@@ -1,5 +1,5 @@
 import * as THREE from '../lib/three.module.min.js';
-import { buildGun } from './actors.js?v=3';
+import { buildGun } from './actors.js?v=4';
 
 /** Side-on pictures of each gun for the shop and inventory, drawn once with the game's own renderer. */
 export function gunPictures(renderer, kinds) {

@@ -1,4 +1,4 @@
-import { THICKETS } from './world.js?v=3';
+import { THICKETS } from './world.js?v=4';
 
 /** fear: runs from hunters. aggro: attacks on sight within this range. charge: attacks when crowded or wounded. */
 export const SPECIES = {

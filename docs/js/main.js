@@ -1,16 +1,16 @@
 import * as THREE from '../lib/three.module.min.js';
-import { buildWorld, loadFlora, ground, riverX, riverDist, collide, boom, addCollider, cover, THICKETS, WATER, lerp } from './world.js?v=3';
-import { SUN, time, reach, peek, contactMaterial, loadScenery } from './materials.js?v=3';
-import { loadAnimals, loadGear, models, progress } from './assets.js?v=3';
-import { buildOstrich } from './ostrich.js?v=3';
-import { createAnimals, turn } from './animals.js?v=3';
-import { SPECIES } from './species.js?v=3';
-import { buildHuman, buildTruck, buildGun, buildStall } from './actors.js?v=3';
-import { WEAPONS, UPGRADES } from './weapons.js?v=3';
-import { createProgress, REWARDS, xpFor, MAX_LEVEL } from './progress.js?v=3';
-import { gunPictures } from './pictures.js?v=3';
-import { createPoachers } from './poachers.js?v=3';
-import { sfx, engine, unlock, toggleMute, isMuted, suspend } from './audio.js?v=3';
+import { buildWorld, loadFlora, ground, riverX, riverDist, collide, boom, addCollider, cover, THICKETS, WATER, lerp } from './world.js?v=4';
+import { SUN, time, reach, peek, contactMaterial, loadScenery } from './materials.js?v=4';
+import { loadAnimals, loadGear, models, progress } from './assets.js?v=4';
+import { buildOstrich } from './ostrich.js?v=4';
+import { createAnimals, turn } from './animals.js?v=4';
+import { SPECIES } from './species.js?v=4';
+import { buildHuman, buildTruck, buildGun, buildStall } from './actors.js?v=4';
+import { WEAPONS, UPGRADES } from './weapons.js?v=4';
+import { createProgress, REWARDS, xpFor, MAX_LEVEL } from './progress.js?v=4';
+import { gunPictures } from './pictures.js?v=4';
+import { createPoachers } from './poachers.js?v=4';
+import { sfx, engine, gangEngine, surroundings, listen, hush, preload, audioState, unlock, toggleMute, isMuted, suspend } from './audio.js?v=4';
 
 const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), V = THREE.Vector3;
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -69,29 +69,29 @@ const game = {
     if (man.hp <= 0) end(a);
   },
   ramTruck(n, a) { sfx.crash(); cam.shake = .6; const dx = car.p.x - a.p.x, dz = car.p.z - a.p.z, d = Math.hypot(dx, dz) || 1; car.p.x += dx / d * .9; car.p.z += dz / d * .9; car.v *= .3; man.hp = Math.max(5, man.hp - n); man.calm = 6; say(`${a.spec.name} rammed the truck`, 'bad'); },
-  shot(n) { if (game.driving) { sfx.crash(); n *= .5; } game.hurt(n, POACHER); },
-  miss(p) { if (Math.random() < .5) { p.y = ground(p.x, p.z); puff(p, '#c9a46a'); } },
+  shot(n) { if (game.driving) { sfx.clang(); n *= .5; } game.hurt(n, POACHER); },
+  miss(p) { if (Math.random() < .5) { p.y = ground(p.x, p.z); puff(p, '#c9a46a'); sfx.dirt(p); } },
   dropped(kind, p) { drop(kind, p); },
   raidOver(won) {
     document.body.classList.remove('raid'); const back = gun.before; gun.before = null;
-    if (won) { award(500, 250); man.hp = Math.min(man.max, man.hp + 40); say('Poachers defeated +500. Collect their guns', 'good'); sfx.kill(); P0.stats.raids++; prog.check(); } else say('You lost the poachers', 'good');
+    if (won) { award(500, 250); man.hp = Math.min(man.max, man.hp + 40); say('Poachers defeated +500. Collect their guns', 'good'); sfx.coins(); P0.stats.raids++; prog.check(); } else say('You lost the poachers', 'good');
     gun.loan = null; if (!prog.owns(gun.kind)) equip(back || 'rifle'); hud();
   },
-  warn(a) { if (warned > 0) return; warned = 6; say(`${a.spec.danger} nearby`, 'bad'); sfx.call(a.kind); },
-  attacked(a) { warned = 5; say(a.herd.pack() ? `${a.spec.danger} attacking` : `${a.spec.name} attacking`, 'bad'); sfx.call(a.kind); }
+  warn(a) { if (warned > 0) return; warned = 6; say(`${a.spec.danger} nearby`, 'bad'); sfx.call(a.kind, a.p); },
+  attacked(a) { warned = 5; say(a.herd.pack() ? `${a.spec.danger} attacking` : `${a.spec.name} attacking`, 'bad'); sfx.call(a.kind, a.p, 1.2); }
 };
 const POACHER = { spec: { name: 'Poacher' } };
 let warned = 0, bitten = -9, raidT = 0;
 function equip(k) {
   if (gun.kind === k && hunter.kind === k) return; if (prog.owns(gun.kind) && prog.owns(k) && gun.kind !== k) P0.last = gun.kind;
-  gun.kind = k; gun.reload = 0; gun.wait = .4; gun.zoom = 0; aim(false); hunter.hold(k); sfx.bolt(); if (prog.owns(k)) { P0.gun = k; prog.save(); } hud();
+  gun.kind = k; gun.reload = 0; gun.wait = .4; gun.zoom = 0; aim(false); hunter.hold(k); sfx.handle(); if (prog.owns(k)) { P0.gun = k; prog.save(); } hud();
 }
 const spare = () => gun.loan && gun.kind !== gun.loan ? gun.loan : P0.last && P0.last !== gun.kind ? P0.last : P0.guns.find(k => k !== gun.kind);
 function swap() { const k = spare(); if (k && mode === 'play' && !game.driving) equip(k); }
 function startRaid() {
   raid.start(game.focus, P0.stats.raids); document.body.classList.add('raid'); const loan = !prog.owns('ar15'); gun.loan = loan ? 'ar15' : null;
   if (!gun.spec.auto) { gun.before = gun.kind; equip('ar15'); gun.ammo = 30; }
-  say(game.driving ? 'Poachers! Get out and fight, or drive away' : loan ? 'Poachers! Here is an AR-15. Hold Fire' : `Poachers! ${gun.spec.name} ready`, 'bad'); sfx.horn(); hud();
+  say(game.driving ? 'Poachers! Get out and fight, or drive away' : loan ? 'Poachers! Here is an AR-15. Hold Fire' : `Poachers! ${gun.spec.name} ready`, 'bad'); sfx.horn(raid.car.p); hud();
 }
 /** Points earned count towards this hunt's score and the balance spent at camp. */
 function award(points, xp = 0) { score += points; prog.gain(points, xp); const m = prog.maxHp; if (m > man.max) { man.hp += m - man.max; man.max = m; } }
@@ -104,7 +104,7 @@ function moveDrops(dt) {
   for (let i = drops.length - 1; i >= 0; i--) {
     const d = drops[i], p = d.root.position; d.g.rotation.y += dt * 1.4; d.g.position.y = .75 + Math.sin(clock * 2.5 + i) * .06; if ((d.t -= dt) < 0) { clearDrop(i); continue; }
     if (mode !== 'play' || game.driving || Math.hypot(p.x - man.p.x, p.z - man.p.z) > 1.7) continue;
-    const w = WEAPONS[d.kind]; clearDrop(i); sfx.pickup();
+    const w = WEAPONS[d.kind]; clearDrop(i); sfx.handle();
     if (prog.owns(d.kind)) { const pts = Math.max(75, Math.round(w.cost * .1)); award(pts); say(`Sold spare ${w.name} +${pts}`, 'good'); }
     else { prog.addGun(d.kind); toast('gun', w.name, `${w.about}. Added to your guns`); if (gun.loan === d.kind) gun.loan = null; }
     hud();
@@ -127,14 +127,14 @@ function end(a) {
 let sayT;
 function say(t, cls = '') { const m = $('msg'); m.textContent = t; m.className = `on ${cls}`; clearTimeout(sayT); sayT = setTimeout(() => m.className = cls, 2800); }
 function hud() {
-  $('score').textContent = P0.points.toLocaleString('en'); $('lv').textContent = prog.level; $('xp').style.transform = `scaleX(${prog.step})`; { const k = spare(); $('swap').hidden = !k; if (k) $('swap').textContent = WEAPONS[k].name; } $('species').textContent = `${bag.size}/${Object.keys(SPECIES).length} species`; $('hp').style.transform = `scaleX(${clamp(man.hp / man.max, 0, 1)})`; $('hpbar').classList.toggle('low', man.hp < man.max * .35);
+  $('score').textContent = P0.points.toLocaleString('en'); $('lv').textContent = prog.level; $('xp').style.transform = `scaleX(${prog.step})`; { const k = spare(); $('swap').hidden = !k; if (k) $('swap').textContent = `Swap to ${WEAPONS[k].name}`; } $('species').textContent = `${bag.size}/${Object.keys(SPECIES).length} species`; $('hp').style.transform = `scaleX(${clamp(man.hp / man.max, 0, 1)})`; $('hpbar').classList.toggle('low', man.hp < man.max * .35);
   $('ammo').textContent = gun.reload > 0 ? 'Reloading' : `${gun.spec.name} ${gun.ammo} / ${gun.spec.mag}`;
 }
 function aim(on) {
   gun.aim = on && !game.driving && mode === 'play'; $('aim').classList.toggle('on', gun.aim); document.body.classList.toggle('aiming', gun.aim); if (!gun.aim) { gun.scoped = false; cam.pull = null; document.body.classList.remove('scoped'); }
   $('zoom').hidden = !(gun.aim && gun.zooms.length > 1); $('zoom').textContent = `${gun.zooms[gun.zoom] || 1}x`; if (gun.aim && P0.assist && !matchMedia('(pointer:fine)').matches) settle();
 }
-function nextZoom(d = 1) { const n = gun.zooms.length; if (!gun.aim || n < 2) return; gun.zoom = (gun.zoom + d + n) % n; $('zoom').textContent = `${gun.zooms[gun.zoom]}x`; sfx.empty(); }
+function nextZoom(d = 1) { const n = gun.zooms.length; if (!gun.aim || n < 2) return; gun.zoom = (gun.zoom + d + n) % n; $('zoom').textContent = `${gun.zooms[gun.zoom]}x`; sfx.click(); }
 /** Touch aim assist: raising the gun eases the sights onto a target that is already almost centred. */
 const mark = new V();
 function settle() {
@@ -151,7 +151,7 @@ function setDriving(on, quiet) {
   game.driving = on; aim(false); gun.fire = gun.tap = false; game.focus = on ? car.p : man.p; document.body.classList.toggle('driving', on);
   if (on) { truck.tilt.add(hunter.root); hunter.root.position.set(.36, -.02, .02); hunter.root.rotation.set(0, 0, 0); cam.idle = 9; }
   else if (hunter.root.parent !== scene) { const { x, z } = man.p.x || man.p.z ? man.p : car.p; scene.add(hunter.root); man.p.set(x, ground(x, z), z); }
-  man.y = null; if (!quiet) sfx.door(); $('drive').textContent = on ? 'Get out' : 'Drive';
+  man.y = null; if (!quiet) sfx.door(car.p); $('drive').textContent = on ? 'Get out' : 'Drive';
 }
 const nearCar = () => Math.hypot(man.p.x - car.p.x, man.p.z - car.p.z) < 4.6;
 function toggleDrive() { if (mode !== 'play') return; if (game.driving) { if (Math.abs(car.v) < 9) setDriving(false); else say('Slow down to get out'); } else if (nearCar()) setDriving(true); }
@@ -172,23 +172,24 @@ function aimAt() {
   for (let t = 0; t < far; t += t < 40 ? .5 : 1.5) { tip.copy(ray.o).addScaledVector(ray.d, t); if (tip.y < ground(tip.x, tip.z)) { far = t; break; } }
   return { hit: cast(ray.o, ray.d, far), far };
 }
-function reload() { if (mode === 'play' && !game.driving && gun.reload <= 0 && gun.ammo < gun.spec.mag) { gun.reload = gun.spec.reload * prog.quick; gun.span = gun.reload; if (gun.scoped) aim(false); sfx.bolt(); hud(); } }
+function reload() { if (mode === 'play' && !game.driving && gun.reload <= 0 && gun.ammo < gun.spec.mag) { gun.reload = gun.spec.reload * prog.quick; gun.span = gun.reload; if (gun.scoped) aim(false); sfx.reload(gun.kind, gun.span); hud(); } }
 function shoot() {
   if (gun.wait > 0 || gun.reload > 0 || game.driving) return;
   if (!gun.ammo) return reload();
-  const W = gun.spec, auto = W.auto; gun.ammo--; gun.wait = W.wait; man.shotT = 1.2; sfx[W.sound](); if (W.bolt) setTimeout(() => sfx.bolt(), 330); const flash = hunter.gun.flash; flash.visible = !gun.scoped; flash.material.rotation = Math.random() * 6; setTimeout(() => flash.visible = false, 45);
+  const W = gun.spec, auto = W.auto; gun.ammo--; gun.wait = W.wait; man.shotT = 1.2; const kind = gun.kind; sfx.shot(kind); if (W.bolt && gun.ammo) setTimeout(() => { if (gun.kind === kind && gun.reload <= 0) sfx.cycle(kind); }, 330); const flash = hunter.gun.flash; flash.visible = !gun.scoped; flash.material.rotation = Math.random() * 6; setTimeout(() => flash.visible = false, 45);
   const { hit: mid, far } = aimAt(), from = gun.scoped ? ray.o.clone().addScaledVector(ray.d, 1) : flash.getWorldPosition(new V()), hits = new Map(), shots = W.pellets || 1, loose = W.pellets ? W.spread : gun.aim ? 0 : W.spread * (.5 + man.speed * .12); let end = null, any = false;
   for (let i = 0; i < shots; i++) {
     const d = ray.d.clone(); if (loose) d.add(tip.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(loose * 2)).normalize(); const hit = loose ? cast(ray.o, d, far) : mid, q = ray.o.clone().addScaledVector(d, hit ? hit.t : far); if (!end || (hit && !any)) end = q;
     if (hit) { any = true; const who = hit.foe || hit.a, was = hits.get(who) || { n: 0, head: false, t: hit.t, at: q }, fall = W.pellets ? clamp(1.35 - hit.t / 45, .25, 1) : 1; was.n += (hit.head ? W.head : W.hurt) * fall * prog.power; was.head ||= hit.head && (!W.pellets || i === 0); hits.set(who, was); }
   }
+  if (!any && far < W.range) sfx.dirt(end);
   trace.position.copy(from).lerp(end, .5); trace.lookAt(end); trace.scale.z = from.distanceTo(end); trace.visible = !gun.scoped; trace.userData.t = .09;
   cam.kick = Math.min(.08, cam.kick + W.kick * (gun.scoped ? .45 : 1)); cam.shake = Math.max(cam.shake, auto ? .05 : .12); if (gun.aim) { cam.pitch -= W.kick * .12; cam.yaw += (Math.random() - .5) * W.kick * .15; }
   for (const [who, h] of hits) {
-    puff(h.at, who.spec ? '#a5382a' : '#7a1f16'); sfx.hit(); const dead = who.damage(h.n); marker(dead, h.head); if (dead && h.head) P0.stats.heads++;
-    if (dead && !who.spec) { const pts = h.head ? 200 : 150, n = raid.alive.length; P0.stats.foes++; award(pts, 60); say(`Poacher down +${pts}${n ? `. ${n} left` : ''}`, 'good'); }
+    puff(h.at, who.spec ? '#a5382a' : '#7a1f16'); sfx.hit(h.at); const dead = who.damage(h.n); if (dead) sfx.fell(h.at, who.spec ? who.scale : 1); marker(dead, h.head); if (dead && h.head) P0.stats.heads++;
+    if (dead && !who.spec) { const pts = h.head ? 200 : 150, n = raid.alive.length; P0.stats.foes++; sfx.groan(h.at); award(pts, 60); say(`Poacher down +${pts}${n ? `. ${n} left` : ''}`, 'good'); }
     else if (dead) {
-      const s = who.spec, dist = h.at.distanceTo(man.p), pts = Math.round(s.pts * (h.head ? 1.5 : 1) + (dist > 60 ? dist * .5 : 0)), first = !bag.has(who.kind), S = P0.stats; kills++; if (kills % RAID === 0) raidT = 2.6; bag.set(who.kind, (bag.get(who.kind) || 0) + 1); sfx.kill();
+      const s = who.spec, dist = h.at.distanceTo(man.p), pts = Math.round(s.pts * (h.head ? 1.5 : 1) + (dist > 60 ? dist * .5 : 0)), first = !bag.has(who.kind), S = P0.stats; kills++; if (kills % RAID === 0) raidT = 2.6; bag.set(who.kind, (bag.get(who.kind) || 0) + 1);
       S.kills++; S.far = Math.max(S.far, Math.floor(dist)); if (!P0.species.includes(who.kind)) P0.species.push(who.kind); award(pts, s.pts);
       say(`${s.name} +${pts}${h.head ? ', headshot' : ''}${dist > 60 ? `, ${Math.round(dist)} m` : ''}`, 'good');
       if (first && bag.size === Object.keys(SPECIES).length) setTimeout(() => say('You bagged every species in the safari', 'good'), 2900);
@@ -202,7 +203,13 @@ function marker(dead) { const m = $('marker'); m.className = ''; void m.offsetWi
 
 // Input
 const live = new Map(), stick = $('stick'), knob = $('knob');
-function restStick() { stick.className = ''; stick.style.left = stick.style.top = knob.style.transform = ''; }
+function restStick() { stick.className = ''; knob.style.transform = ''; }
+/** The circle never moves: the thumb is always measured from its centre, even when it lands a little off it. */
+function push(x, y) {
+  const b = stick.getBoundingClientRect(), R = b.width * .4; x -= b.left + b.width / 2; y -= b.top + b.height / 2; const d = Math.hypot(x, y); if (d > R) { x *= R / d; y *= R / d; }
+  const m = Math.min(1, d / R), dead = .14, g = m < dead ? 0 : ((m - dead) / (1 - dead)) ** 1.25 / m; input.x = x / R * g; input.y = -y / R * g; stick.className = m > .92 ? 'on fast' : 'on'; knob.style.transform = `translate(${x}px,${y}px)`;
+}
+const onStick = e => { const b = stick.getBoundingClientRect(); return b.width > 0 && Math.hypot(e.clientX - b.left - b.width / 2, e.clientY - b.top - b.height / 2) < b.width * .85; };
 /** Turn speed follows the magnification, and eases off while the sights are on a target. */
 function look(dx, dy, touch) {
   let k = .0052 * P0.look * Math.tan(camera.fov * Math.PI / 360) / .577; if (touch) { const v = Math.hypot(dx, dy); k *= .8 + Math.min(.7, v * .035); if (P0.assist && gun.aim && $('cross').classList.contains('hot')) k *= .55; }
@@ -211,18 +218,15 @@ function look(dx, dy, touch) {
 function stopInput() { live.clear(); input.x = input.y = 0; gun.fire = gun.tap = false; restStick(); }
 $('pad').addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse') { if (mode === 'play') { if (document.pointerLockElement) { if (e.button === 2) aim(!gun.aim); else gun.fire = gun.tap = true; } else $('pad').requestPointerLock?.(); } return; }
-  const left = e.clientX < innerWidth * .45 && ![...live.values()].some(p => p.stick);
-  live.set(e.pointerId, { stick: left, x: e.clientX, y: e.clientY, ox: e.clientX, oy: e.clientY });
-  if (left) { stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px'; stick.className = 'on'; knob.style.transform = ''; }
+  const left = onStick(e) && ![...live.values()].some(p => p.stick);
+  live.set(e.pointerId, { stick: left, x: e.clientX, y: e.clientY });
+  if (left) push(e.clientX, e.clientY);
 });
 addEventListener('pointermove', e => {
   if (document.pointerLockElement && e.pointerType === 'mouse') return look(e.movementX * .5, e.movementY * .5);
   const p = live.get(e.pointerId); if (!p) return;
-  if (p.stick) {
-    // The base trails the thumb, so reversing direction never needs a long drag back.
-    const R = 54; let x = e.clientX - p.ox, y = e.clientY - p.oy; const d = Math.hypot(x, y); if (d > R) { p.ox += x * (1 - R / d) * .6; p.oy += y * (1 - R / d) * .6; x *= R / d; y *= R / d; stick.style.left = p.ox + 'px'; stick.style.top = p.oy + 'px'; }
-    const m = Math.min(1, d / R), dead = .12, g = m < dead ? 0 : ((m - dead) / (1 - dead)) ** 1.25 / m; input.x = x / R * g; input.y = -y / R * g; stick.classList.toggle('fast', m > .92); knob.style.transform = `translate(${x}px,${y}px)`;
-  } else { look(e.clientX - p.x, e.clientY - p.y, true); p.x = e.clientX; p.y = e.clientY; }
+  if (p.stick) push(e.clientX, e.clientY);
+  else { look(e.clientX - p.x, e.clientY - p.y, true); p.x = e.clientX; p.y = e.clientY; }
 });
 const lift = e => { if (e.pointerType === 'mouse') gun.fire = false; const p = live.get(e.pointerId); if (!p) return; live.delete(e.pointerId); if (p.stick) { input.x = input.y = 0; restStick(); } if (p.fire) gun.fire = false; };
 addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
@@ -263,12 +267,12 @@ document.querySelectorAll('.close').forEach(b => b.onclick = closeSheet);
 for (const id of ['goods', 'rack']) $(id).addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.use) { mode = 'play'; equip(b.dataset.use); closeSheet(); return; }
-  const why = prog.buy(b.dataset.buy); if (why) return; sfx.buy(); const k = b.dataset.buy; if (WEAPONS[k]) { mode = 'play'; equip(k); mode = 'pause'; } hud(); fillSheet();
+  const why = prog.buy(b.dataset.buy); if (why) return; sfx.cash(); const k = b.dataset.buy; if (WEAPONS[k]) { mode = 'play'; equip(k); mode = 'pause'; } hud(); fillSheet();
 });
 $('sens').value = P0.look; $('sens').oninput = e => { P0.look = +e.target.value; prog.save(); }; $('assist').checked = P0.assist; $('assist').onchange = e => { P0.assist = e.target.checked; prog.save(); };
 const toasts = []; let toastT = null;
 function toast(kind, title, text) { toasts[kind === 'gun' ? 'unshift' : 'push']({ kind, title, text }); if (!toastT) nextToast(); }
-function nextToast() { const t = toasts.shift(), e = $('toast'); if (!t) { toastT = null; e.className = ''; return; } e.innerHTML = ''; const b = document.createElement('b'), s = document.createElement('span'); b.textContent = t.title; s.textContent = t.text; e.append(b, s); e.className = `on ${t.kind}`; sfx[t.kind === 'level' ? 'level' : 'buy'](); hud(); toastT = setTimeout(() => { e.className = ''; toastT = setTimeout(nextToast, 250); }, 2900); }
+function nextToast() { const t = toasts.shift(), e = $('toast'); if (!t) { toastT = null; e.className = ''; return; } e.innerHTML = ''; const b = document.createElement('b'), s = document.createElement('span'); b.textContent = t.title; s.textContent = t.text; e.append(b, s); e.className = `on ${t.kind}`; sfx.coins(); hud(); toastT = setTimeout(() => { e.className = ''; toastT = setTimeout(nextToast, 250); }, 2900); }
 document.addEventListener('visibilitychange', () => { suspend(document.hidden); if (document.hidden) { stopInput(); if (mode === 'play') $('log').onclick(); } });
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
@@ -286,7 +290,7 @@ function drive(dt, thr, st) {
     const dx = a.p.x - car.p.x, dz = a.p.z - car.p.z; if (Math.abs(dx) + Math.abs(dz) > 9) continue;
     const f = dx * s + dz * c, r = dx * c - dz * s, R = a.radius * a.scale, over = Math.min(2.2 + R - Math.abs(f), 1 + R - Math.abs(r)); if (over <= 0) continue;
     if (a.spec.hp > 200) { car.p.x -= dx * .12; car.p.z -= dz * .12; if (sp > 4) { sfx.crash(); cam.shake = .4; if (a.spec.ram) a.provoke(); } car.v *= .3; }
-    else { const k = Math.sign(r) || 1; a.p.x += c * k * over; a.p.z -= s * k * over; if (sp > 7) { sfx.hit(); if (a.damage(sp * 9)) say(`You ran over a ${a.spec.name.toLowerCase()}. No points`, 'bad'); car.v *= .8; } }
+    else { const k = Math.sign(r) || 1; a.p.x += c * k * over; a.p.z -= s * k * over; if (sp > 7) { sfx.hit(a.p); sfx.clang(); if (a.damage(sp * 9)) say(`You ran over a ${a.spec.name.toLowerCase()}. No points`, 'bad'); car.v *= .8; } }
   }
 }
 function clashRaid() {
@@ -324,7 +328,7 @@ function poseHunter(dt) {
   const gy = ground(man.p.x, man.p.z); man.y = man.y === null ? gy : lerp(man.y, gy, Math.min(1, dt * 14)); man.p.y = man.y; hunter.root.rotation.set(0, man.yaw, 0); hunter.root.visible = !gun.scoped;
   if (mode === 'over') { const B = hunter.body, k = Math.min(1, dt * 6); hunter.pose({ speed: 0, x: 0, z: 1, pitch: .4 }, dt); B.rotation.x = lerp(B.rotation.x, -1.5, k); B.rotation.z = lerp(B.rotation.z, .2, k); B.position.y = lerp(B.position.y, .15, k); return; }
   const s = Math.sin(man.yaw), c = Math.cos(man.yaw), v = man.speed || 1, ready = gun.aim || gun.fire || man.shotT > 0;
-  hunter.pose({ speed: man.speed, x: man.speed ? (man.vx * c - man.vz * s) / v : 0, z: man.speed ? (man.vx * s + man.vz * c) / v : 1, turn: man.turn, aim: ready, pitch: cam.pitch, look: turn(0, cam.yaw - man.yaw, 9), reload: gun.reload > 0 ? 1 - gun.reload / gun.span : null, kick: cam.kick, foot }, dt);
+  hunter.pose({ speed: man.speed, x: man.speed ? (man.vx * c - man.vz * s) / v : 0, z: man.speed ? (man.vx * s + man.vz * c) / v : 1, turn: man.turn, aim: ready, pitch: cam.pitch, look: turn(0, cam.yaw - man.yaw, 9), reload: gun.reload > 0 ? 1 - gun.reload / gun.span : null, kick: cam.kick, foot, step: run => sfx.step(run, ground(man.p.x, man.p.z) < WATER) }, dt);
 }
 const eye = new V(), at = new V(), fwd = new V();
 function moveCamera(dt) {
@@ -360,7 +364,7 @@ function step(dt) {
   if (K.KeyA || K.ArrowLeft) x = -1; if (K.KeyD || K.ArrowRight) x = 1; if (K.KeyW || K.ArrowUp) y = 1; if (K.KeyS || K.ArrowDown) y = -1; if (K.ShiftLeft && !game.driving) { x *= .6; y *= .6; }
   if (mode === 'play') {
     if (game.driving) drive(dt, Math.abs(y) < .1 ? 0 : clamp(y * 1.35, -1, 1), Math.abs(x) < .06 ? 0 : x), clashRaid(); else { walk(dt, x, y); if (car.v) car.v = 0; }
-    gun.wait -= dt; if (gun.reload > 0 && (gun.reload -= dt) <= 0) { gun.ammo = gun.spec.mag; sfx.bolt(); hud(); } if (raidT > 0 && (raidT -= dt) <= 0) { if (raid.active) raidT = 3; else startRaid(); } if (gun.fire || gun.tap) shoot(); gun.tap = false;
+    gun.wait -= dt; if (gun.reload > 0 && (gun.reload -= dt) <= 0) { gun.ammo = gun.spec.mag; hud(); } if (raidT > 0 && (raidT -= dt) <= 0) { if (raid.active) raidT = 3; else startRaid(); } if (gun.fire || gun.tap) shoot(); gun.tap = false;
     if ((man.calm -= dt) < 0 && man.hp < man.max) man.hp = Math.min(man.max, man.hp + 6 * dt);
     $('hp').style.transform = `scaleX(${clamp(man.hp / man.max, 0, 1)})`; $('hpbar').classList.toggle('low', man.hp < man.max * .35); moveDrops(dt); { const c = atCamp(); if ($('shopgo').hidden === c) $('shopgo').hidden = !c; }
     $('drive').hidden = !(game.driving || nearCar()); game.zoom = gun.scoped ? gun.zooms[gun.zoom] : gun.aim ? 1.7 : 0; game.speed = game.driving ? Math.abs(car.v) : man.speed;
@@ -371,16 +375,23 @@ function step(dt) {
   if (trace.visible && (trace.userData.t -= dt) < 0) trace.visible = false;
   { // Snap the shadow frustum to whole texels so edges do not shimmer.
     const S = 84 / 2048 * 8; sun.target.position.set(Math.round(game.focus.x / S) * S, Math.round(game.focus.y), Math.round(game.focus.z / S) * S); sun.position.copy(sun.target.position).addScaledVector(SUN, 95);
-  } engine(game.driving && mode === 'play', Math.abs(car.v)); if ((mapT -= dt) < 0) { mapT = .1; drawMap(); }
+  } soundscape(dt); if ((mapT -= dt) < 0) { mapT = .1; drawMap(); }
+}
+let callT = 4;
+function soundscape(dt) {
+  camera.getWorldDirection(ray.d); const f = game.focus; listen(camera.position.x, camera.position.z, ray.d.x, ray.d.z);
+  engine(game.driving && mode === 'play', Math.abs(car.v), Math.abs(input.y)); gangEngine(raid.active && raid.state === 'drive', Math.abs(raid.car.v), raid.car.p); surroundings(riverDist(f.x, f.z), cover(f.x, f.z));
+  // Undisturbed animals call now and then. Ambush hunters stay silent.
+  if (mode === 'play' && (callT -= dt) < 0) { callT = 5 + Math.random() * 8; const near = animals.all.filter(a => !a.dead && a.state === 'idle' && !a.spec.stalk && a.kind !== 'crocodile' && sfx.speaks(a.kind) && a.p.distanceTo(f) < 130); if (near.length) { const a = near[Math.random() * near.length | 0]; sfx.call(a.kind, a.p, .8); } }
 }
 let last = 0, slow = 0;
 function frame(now) {
-  requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (mode === 'pause' || raw <= 0) return;
+  requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; hush(mode === 'pause'); if (mode === 'pause' || raw <= 0) return;
   step(Math.min(raw, .05)); renderer.render(scene, camera);
   // Drop resolution on phones that cannot hold a smooth frame rate.
   slow = lerp(slow, raw, .02); if (slow > .026 && ratio > 1 && clock > 5) { ratio = Math.max(1, ratio - .25); renderer.setPixelRatio(ratio); if (ratio < 1.5) reach.value = .7; if (ratio <= 1 && sun.shadow.mapSize.x > 1024) { sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; } resize(); slow = .016; }
 }
 reset(); game.over = true; if (best) $('sub').textContent = `Best score: ${best}`;
-if (new URLSearchParams(location.search).has('debug')) window.dbg = { prog, drops, drop, swap, openSheet, closeSheet, look, nextZoom, hunter, atCamp, STALL, fillSheet, raid, startRaid, equip, get kills() { return kills; }, game, man, car, cam, gun, input, animals, step, setDriving, shoot, start, renderer, scene, camera, aimAt, get mode() { return mode; }, get score() { return score; }, render: () => renderer.render(scene, camera) };
-renderer.compile(scene, camera); $('go').textContent = 'Start hunting'; $('go').disabled = false;
+if (new URLSearchParams(location.search).has('debug')) window.dbg = { audioState, sfx, prog, drops, drop, swap, openSheet, closeSheet, look, nextZoom, hunter, atCamp, STALL, fillSheet, raid, startRaid, equip, get kills() { return kills; }, game, man, car, cam, gun, input, animals, step, setDriving, shoot, start, renderer, scene, camera, aimAt, get mode() { return mode; }, get score() { return score; }, render: () => renderer.render(scene, camera) };
+renderer.compile(scene, camera); $('go').textContent = 'Start hunting'; $('go').disabled = false; preload();
 requestAnimationFrame(t => { last = t; frame(t); });

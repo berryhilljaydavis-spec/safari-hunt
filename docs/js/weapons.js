@@ -1,12 +1,12 @@
 /** zooms: scope magnifications; guns without them aim over the shoulder at `fov`. from: level that unlocks the gun in the shop. */
 export const WEAPONS = {
-  rifle: { name: 'Hunting rifle', mag: 5, wait: 1, hurt: 110, head: 300, reload: 1.9, kick: .035, fov: 34, zooms: [4], sound: 'shot', bolt: true, spread: .012, range: 450, cost: 0, from: 1, about: 'Bolt-action all-rounder' },
-  shotgun: { name: 'Pump shotgun', mag: 6, wait: .8, hurt: 26, head: 40, pellets: 9, reload: 2.2, kick: .05, fov: 42, zooms: [], sound: 'blast', bolt: true, spread: .034, range: 70, cost: 800, from: 2, about: 'Devastating up close' },
-  ak: { name: 'AK-74', mag: 30, wait: .11, hurt: 40, head: 130, reload: 1.9, kick: .014, fov: 38, zooms: [], sound: 'ar', auto: true, spread: .02, range: 260, cost: 1200, from: 2, about: 'Automatic, hits hard, kicks more' },
-  ar15: { name: 'AR-15', mag: 30, wait: .1, hurt: 36, head: 120, reload: 1.7, kick: .01, fov: 36, zooms: [], sound: 'ar', auto: true, spread: .014, range: 300, cost: 1500, from: 3, about: 'Automatic, fast and steady' },
-  double: { name: 'Double rifle', mag: 2, wait: .35, hurt: 340, head: 800, reload: 2.4, kick: .07, fov: 38, zooms: [], sound: 'blast', spread: .012, range: 260, cost: 2200, from: 4, about: 'Two huge shots for elephant and rhino' },
-  dmr: { name: 'Marksman rifle', mag: 10, wait: .28, hurt: 95, head: 280, reload: 2, kick: .024, fov: 34, zooms: [4, 8], sound: 'shot', spread: .012, range: 450, cost: 3000, from: 5, about: 'Fast follow-up shots at long range' },
-  sniper: { name: 'Sniper rifle', mag: 5, wait: 1.25, hurt: 260, head: 900, reload: 2.4, kick: .05, fov: 34, zooms: [6, 10, 16], sound: 'shot', bolt: true, spread: .016, range: 450, cost: 5000, from: 6, about: 'Longest scope, one-shot power' }
+  rifle: { name: 'Hunting rifle', mag: 5, wait: 1, hurt: 110, head: 300, reload: 1.9, kick: .035, fov: 34, zooms: [4], bolt: true, spread: .012, range: 450, cost: 0, from: 1, about: 'Bolt-action all-rounder' },
+  shotgun: { name: 'Pump shotgun', mag: 6, wait: .8, hurt: 26, head: 40, pellets: 9, reload: 2.2, kick: .05, fov: 42, zooms: [], bolt: true, spread: .034, range: 70, cost: 800, from: 2, about: 'Devastating up close' },
+  ak: { name: 'AK-74', mag: 30, wait: .11, hurt: 40, head: 130, reload: 1.9, kick: .014, fov: 38, zooms: [], auto: true, spread: .02, range: 260, cost: 1200, from: 2, about: 'Automatic, hits hard, kicks more' },
+  ar15: { name: 'AR-15', mag: 30, wait: .1, hurt: 36, head: 120, reload: 1.7, kick: .01, fov: 36, zooms: [], auto: true, spread: .014, range: 300, cost: 1500, from: 3, about: 'Automatic, fast and steady' },
+  double: { name: 'Double rifle', mag: 2, wait: .35, hurt: 340, head: 800, reload: 2.4, kick: .07, fov: 38, zooms: [], spread: .012, range: 260, cost: 2200, from: 4, about: 'Two huge shots for elephant and rhino' },
+  dmr: { name: 'Marksman rifle', mag: 10, wait: .28, hurt: 95, head: 280, reload: 2, kick: .024, fov: 34, zooms: [4, 8], spread: .012, range: 450, cost: 3000, from: 5, about: 'Fast follow-up shots at long range' },
+  sniper: { name: 'Sniper rifle', mag: 5, wait: 1.25, hurt: 260, head: 900, reload: 2.4, kick: .05, fov: 34, zooms: [6, 10, 16], bolt: true, spread: .016, range: 450, cost: 5000, from: 6, about: 'Longest scope, one-shot power' }
 };
 export const UPGRADES = {
   scope: { name: 'Long-range rifle scope', about: 'Adds 8x and 12x zoom to the hunting rifle', cost: 900, from: 2 },

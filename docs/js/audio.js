@@ -1,57 +1,113 @@
-let ac, out, eng, muted = false;
+// Every sound is a recording from assets/snd, except the mixed 'big' rifle. Sources are listed in credits.html.
+const FILES = 'rifle ar1 ar2 ak1 ak2 ak3 shotgun1 shotgun2 big far bolt pump reload_ar reload_bolt dry grab hit hit2 dirt1 dirt2 whiz fall step1 step2 step3 step4 step5 start idle mid high door horn crash clang hurt1 hurt2 hurt3 hurt4 savanna river forest lion1 lion2 lion3 hyena1 hyena2 leopard elephant1 elephant2 baboon1 baboon2 baboon3 crocodile hippo buffalo1 buffalo2 rhino zebra impala wildebeest warthog cash coins'.split(' ');
+const LOOPS = { idle: 5.4, mid: 5.4, high: 5.4, savanna: 26, river: 22, forest: 24 };
+const CALLS = { lion: [['lion1', 'lion3', 'lion2'], 1], hyena: [['hyena1', 'hyena2'], .9], leopard: [['leopard'], .9], elephant: [['elephant1', 'elephant2'], 1], baboon: [['baboon1', 'baboon2', 'baboon3'], .8], crocodile: [['crocodile'], .8], hippo: [['hippo'], .9], buffalo: [['buffalo1', 'buffalo2'], .8], rhino: [['rhino'], .8], zebra: [['zebra'], .7], impala: [['impala'], .6], wildebeest: [['wildebeest'], .6], warthog: [['warthog'], .7] };
+let ac, out, bus, mine, theirs, places, muted = false, hushed = false;
 try { muted = localStorage.getItem('safari-muted') === '1'; } catch {}
-let noiseBuf;
+const raw = {}, clips = {}, live = {}, ear = { x: 0, z: 0, fx: 0, fz: -1 }, pick = a => a[Math.random() * a.length | 0], rnd = (a, b) => a + Math.random() * (b - a);
+
+/** Downloads in the background once the game itself has loaded. */
+export async function preload() {
+  const todo = [...FILES];
+  await Promise.all([0, 1, 2, 3].map(async () => { for (let f; (f = todo.shift());) { try { const r = await fetch(`assets/snd/${f}.mp3?v=4`); if (r.ok) { raw[f] = await r.arrayBuffer(); decode(f); } } catch {} } }));
+}
+function decode(f) {
+  if (!ac || !raw[f] || clips[f]) return; const data = raw[f]; delete raw[f];
+  ac.decodeAudioData(data, b => {
+    // MP3 decoders add a short silence that would make shots feel late.
+    const d = b.getChannelData(0); let i = 0, top = 0; for (let k = 0; k < d.length; k += 7) top = Math.max(top, Math.abs(d[k])); while (i < d.length && Math.abs(d[i]) < top * .04) i++;
+    clips[f] = { b, at: LOOPS[f] ? .1 : Math.max(0, i / b.sampleRate - .003) };
+  }, () => {});
+}
 export function unlock() {
   try {
     if (!ac) {
-      ac = new (window.AudioContext || window.webkitAudioContext)();
-      out = ac.createGain(); out.gain.value = muted ? 0 : .8; out.connect(ac.destination);
-      noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      const o = ac.createOscillator(), o2 = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
-      o.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.frequency.value = 260; g.gain.value = 0;
-      o.connect(f); o2.connect(f); f.connect(g).connect(out); o.start(); o2.start(); eng = { o, o2, f, g };
-      const w = ac.createBufferSource(), wf = ac.createBiquadFilter(), wg = ac.createGain(); w.buffer = noiseBuf; w.loop = true; wf.type = 'bandpass'; wf.frequency.value = 420; wf.Q.value = .4; wg.gain.value = .018; w.connect(wf).connect(wg).connect(out); w.start();
+      // Without this an iPhone on silent mode plays nothing.
+      if (navigator.audioSession) navigator.audioSession.type = 'playback';
+      ac = new (window.AudioContext || window.webkitAudioContext)(); out = ac.createGain(); out.gain.value = muted ? 0 : .9;
+      const c = ac.createDynamicsCompressor(); c.threshold.value = -10; c.ratio.value = 6; c.attack.value = .002; c.release.value = .18; out.connect(c).connect(ac.destination);
+      bus = ac.createGain(); bus.connect(out); mine = motor(.5); theirs = motor(.5); places = { savanna: track('savanna', bus), river: track('river', bus), forest: track('forest', bus) };
+      Object.keys(raw).forEach(decode);
     }
     if (ac.state !== 'running') ac.resume();
   } catch {}
 }
+addEventListener('pointerup', () => { if (ac && ac.state !== 'running' && !document.hidden) unlock(); });
 export const isMuted = () => muted;
-export function toggleMute() { muted = !muted; try { localStorage.setItem('safari-muted', muted ? 1 : 0); } catch {} if (out) out.gain.value = muted ? 0 : .8; return muted; }
+export function toggleMute() { muted = !muted; try { localStorage.setItem('safari-muted', muted ? 1 : 0); } catch {} if (out) out.gain.value = muted ? 0 : .9; return muted; }
 export function suspend(s) { if (ac) s ? ac.suspend() : ac.resume(); }
-export function engine(on, speed) {
-  if (!eng) return; const t = ac.currentTime, f = 32 + speed * 3.4;
-  eng.o.frequency.setTargetAtTime(f, t, .08); eng.o2.frequency.setTargetAtTime(f * .5, t, .08); eng.f.frequency.setTargetAtTime(180 + speed * 22, t, .1); eng.g.gain.setTargetAtTime(on ? .09 + speed * .003 : 0, t, .1);
-}
-function burst(len, from, to, vol, type = 'lowpass', q = .7, delay = 0) {
-  if (!ac) return; const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime + delay;
-  s.buffer = noiseBuf; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + len);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(f).connect(g).connect(out); s.start(t, Math.random()); s.stop(t + len);
-}
-function tone(type, a, b, len, vol, delay = 0) {
-  if (!ac) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + delay; o.type = type; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + len);
-  g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(.05, len / 4)); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(g).connect(out); o.start(t); o.stop(t + len);
-}
-export const sfx = {
-  shot() { burst(.16, 7000, 700, 1); burst(1.5, 1100, 90, .55); tone('sine', 150, 38, .28, .8); },
-  ar() { burst(.07, 6500, 1200, .7); burst(.35, 1500, 160, .28); tone('sine', 190, 60, .09, .45); },
-  blast() { burst(.2, 5000, 400, 1); burst(1.6, 800, 70, .7); tone('sine', 120, 30, .35, .9); },
-  buy() { tone('triangle', 660, 660, .12, .2); tone('triangle', 990, 990, .3, .2, .1); },
-  level() { [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, .28, .2, i * .1)); },
-  pickup() { burst(.06, 2600, 1500, .3, 'bandpass', 3); tone('triangle', 440, 660, .15, .2, .05); },
-  enemy(d) { const v = Math.max(.12, .75 - d * .011); burst(.08, 4200 - d * 40, 700, v * .8); burst(.5, 900, 110, v * .5); tone('sine', 150, 55, .1, v * .4); },
-  horn() { for (const f of [310, 392]) { tone('sawtooth', f, f * .99, .35, .1); tone('sawtooth', f, f * .99, .7, .1, .45); } },
-  bolt() { burst(.05, 3500, 2000, .22, 'bandpass', 3); burst(.06, 2600, 1500, .25, 'bandpass', 3, .13); },
-  empty() { burst(.04, 3000, 2000, .2, 'bandpass', 4); },
-  hit() { tone('sine', 190, 70, .12, .4, .05); },
-  kill() { tone('triangle', 523, 523, .2, .2, .15); tone('triangle', 784, 784, .4, .2, .27); },
-  hurt() { burst(.2, 900, 200, .6); tone('sawtooth', 130, 70, .25, .25); },
-  crash() { burst(.3, 1600, 150, .6); tone('sine', 90, 40, .3, .6); },
-  door() { burst(.08, 700, 200, .5); tone('sine', 110, 60, .12, .4); },
-  call(kind) {
-    if (kind === 'hyena') { for (let i = 0; i < 6; i++) tone('triangle', 480 + (i % 2) * 180, 820 - i * 40, .13, .16, i * .16); return; }
-    if (kind === 'elephant') { tone('sawtooth', 380, 720, .8, .14); tone('square', 570, 1050, .8, .05); return; }
-    if (kind === 'crocodile') { burst(.7, 500, 160, .6); burst(.5, 2500, 500, .4); return; }
-    if (kind === 'baboon') { for (let i = 0; i < 3; i++) { tone('sawtooth', 300, 150, .16, .16, i * .3); burst(.14, 900, 400, .3, 'bandpass', 2, i * .3); } return; }
-    const low = kind === 'lion' ? 105 : kind === 'leopard' ? 140 : 80; tone('sawtooth', low, low * .55, 1.1, .3); burst(1.2, 520, 140, .55); tone('sawtooth', low * 1.1, low * .5, .7, .2, .6);
+/** Quiets the engine and surroundings while a menu is open. */
+export function hush(on) { if (!ac || on === hushed) return; hushed = on; bus.gain.setTargetAtTime(on ? 0 : 1, ac.currentTime, .12); }
+export function listen(x, z, fx, fz) { const l = Math.hypot(fx, fz) || 1; ear.x = x; ear.z = z; ear.fx = fx / l; ear.fz = fz / l; }
+function place(p) { const x = p.x - ear.x, z = p.z - ear.z, d = Math.hypot(x, z); return { d, pan: d < 1 ? 0 : (z * ear.fx - x * ear.fz) / d * Math.min(.8, d / 12) }; }
+
+/** o: v volume, rate, vary, at (world position), near (distance heard at full volume), delay, group and max voices in it. */
+function play(name, o = {}) {
+  const c = clips[name]; if (!c || ac.state !== 'running') return; let v = o.v ?? 1, t = ac.currentTime + (o.delay || 0), end;
+  const s = ac.createBufferSource(), g = ac.createGain(), vary = o.vary ?? .04; s.buffer = c.b; s.playbackRate.value = (o.rate || 1) * rnd(1 - vary, 1 + vary); s.connect(g); end = g;
+  if (o.at) {
+    const { d, pan } = place(o.at), near = o.near || 8; v *= near / Math.max(near, d); t += d / 343; if (v < .012) return;
+    if (d > 12) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = Math.max(900, 15000 * Math.exp(-d / 70)); end.connect(f); end = f; }
+    if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = pan; end.connect(p); end = p; }
   }
+  g.gain.value = v; end.connect(out); s.start(t, c.at);
+  const L = live[o.group || name] ||= [], me = { s, g }; L.push(me); s.onended = () => { const i = L.indexOf(me); if (i >= 0) L.splice(i, 1); end.disconnect(); };
+  if (L.length > (o.max || 5)) { const q = L.shift(), n = ac.currentTime; q.g.gain.setTargetAtTime(0, n, .03); q.s.stop(n + .2); }
+  return me;
+}
+function track(name, to) {
+  const g = ac.createGain(); g.gain.value = 0; g.connect(to); let s;
+  return { set(v, rate = 1, ease = .12) {
+    if (!s && clips[name] && v > 0) { s = ac.createBufferSource(); s.buffer = clips[name].b; s.loop = true; s.loopStart = .1; s.loopEnd = .1 + LOOPS[name]; s.connect(g); s.start(0, .1 + Math.random() * LOOPS[name]); }
+    const t = ac.currentTime; g.gain.setTargetAtTime(v, t, ease); if (s) s.playbackRate.setTargetAtTime(rate, t, ease);
+  } };
+}
+/** Three steady engine speeds blended by revs, which climb and drop through four gears. */
+function motor(level) {
+  const g = ac.createGain(), pan = ac.createStereoPanner?.(); g.gain.value = 0; pan ? g.connect(pan).connect(bus) : g.connect(bus);
+  const idle = track('idle', g), mid = track('mid', g), high = track('high', g), tops = [0, 5, 10.5, 16.5, 26]; let gear = 1, since = null;
+  return (on, speed, push = 0, at) => {
+    const t = ac.currentTime; if (!on) { if (since !== null) { g.gain.setTargetAtTime(0, t, .15); since = null; } return; }
+    if (since === null) { since = t; if (!at) play('start', { v: .55, vary: 0, delay: .35 }); }
+    if (gear < 4 && speed > tops[gear]) gear++; else if (gear > 1 && speed < tops[gear - 1] - 1.2) gear--;
+    const r = Math.min(1, speed < .4 ? push * .3 : .22 + .55 * Math.max(0, speed - tops[gear - 1]) / (tops[gear] - tops[gear - 1]) + push * .2), bump = r < .5 ? r * 2 : 2 - r * 2;
+    idle.set(Math.max(0, 1 - r * 2), 1 + r * .5); mid.set(bump * .8, .82 + r * .4); high.set(Math.max(0, r * 2 - 1) * .75, .72 + r * .36);
+    let v = level * (.55 + .45 * r); if (at) { const q = place(at); v *= 9 / Math.max(9, q.d); if (pan) pan.pan.setTargetAtTime(q.pan, t, .1); } else if (t - since < 2.6) v *= Math.max(0, (t - since - 1.6));
+    g.gain.setTargetAtTime(v, t, .12);
+  };
+}
+export function engine(on, speed, push) { if (ac) mine(on, speed, push); }
+export function gangEngine(on, speed, at) { if (ac) theirs(on, speed, .4, at); }
+let placeT = 0;
+/** river: metres to the water. wood: 0 in the open, 1 deep in brush. */
+export function surroundings(river, wood) {
+  if (!ac || ac.currentTime < placeT) return; placeT = ac.currentTime + .25;
+  places.savanna.set(.75 * (1 - wood * .7), 1, .8); places.forest.set(wood * .9, 1, .8); places.river.set(.8 * Math.max(0, 1 - river / 55) ** 2, 1, .8);
+}
+const GUN = {
+  rifle: () => play('rifle', { group: 'gun' }), sniper: () => { play('big', { group: 'gun', rate: 1.08 }); play('rifle', { v: .5, rate: .9, group: 'crack' }); }, double: () => play('big', { group: 'gun' }),
+  dmr: () => play('ar2', { group: 'gun', rate: .86 }), shotgun: () => { play('shotgun1', { group: 'gun' }); play('shotgun2', { v: .6, group: 'crack' }); },
+  ar15: () => { play('ar1', { v: .85, group: 'gun' }); play('ar2', { v: .35, group: 'tail', max: 3 }); }, ak: () => play(pick(['ak1', 'ak2', 'ak3']), { v: .9, group: 'gun' })
 };
+const RELOAD = { ar15: ['reload_ar', 3.1], ak: ['reload_ar', 3.1], dmr: ['reload_ar', 3.1], rifle: ['reload_bolt', 2.5], sniper: ['reload_bolt', 2.5], double: ['reload_bolt', 2.5] };
+export const sfx = {
+  shot(kind) { GUN[kind]?.(); },
+  cycle(kind) { kind === 'shotgun' ? play('pump', { v: .6, rate: 1.15 }) : play('bolt', { v: .55, rate: kind === 'sniper' ? 1.35 : 1.7 }); },
+  reload(kind, time) { if (kind === 'shotgun') { for (let i = 0; i < 3; i++) play('grab', { v: .4, rate: 1.5, delay: i * time / 4, group: 'load' }); play('pump', { v: .6, delay: time * .75 }); return; } const [f, len] = RELOAD[kind]; play(f, { v: .6, vary: 0, rate: Math.min(2.2, Math.max(.8, len / time)), group: 'load', max: 1 }); },
+  enemy(p, kind) { const { d } = place(p), n = { shotgun: 'shotgun2', rifle: 'rifle', sniper: 'rifle', ar15: 'ar1' }[kind] || pick(['ak1', 'ak2', 'ak3']); play(n, { v: .8, at: p, near: 14, group: 'foe', max: 6 }); if (d > 15) play('far', { v: Math.min(.4, d / 90), at: p, near: 60, group: 'foefar', max: 4 }); },
+  whiz() { play('whiz', { v: rnd(.15, .35), vary: .2 }); },
+  dirt(p) { play(pick(['dirt1', 'dirt2']), { v: .6, at: p, near: 10, vary: .15 }); },
+  hit(p) { play('hit', { at: p, near: 26, vary: .1 }); },
+  clang() { play('clang', { v: .5, vary: .15 }); },
+  crash() { play('crash', { v: .7, vary: .1, max: 2 }); play('clang', { v: .4, rate: .8, max: 2 }); },
+  fell(p, size) { play('fall', { v: Math.min(1, .5 + size * .2), at: p, near: 22, rate: size > 2.5 ? .7 : 1, delay: .55 }); },
+  groan(p) { play(pick(['hurt2', 'hurt4']), { v: .8, at: p, near: 18, rate: .9 }); },
+  hurt() { play(pick(['hurt1', 'hurt2', 'hurt3', 'hurt4']), { v: .6, max: 1, group: 'hurt' }); },
+  horn(p) { play('horn', { at: p, near: 60 }); }, door(p) { play('door', { v: .7, at: p }); },
+  handle() { play('grab', { v: .5 }); }, click() { play('dry', { v: .35 }); },
+  coins() { play('coins', { v: .45 }); }, cash() { play('cash', { v: .6 }); },
+  step(run, wet) { play('step' + (1 + Math.random() * 5 | 0), { v: (run ? .5 : .28) * (wet ? .5 : 1), rate: run ? 1.12 : .95, vary: .1, group: 'step' }); },
+  call(kind, p, v = 1) { const c = CALLS[kind]; if (c) play(pick(c[0]), { v: c[1] * v, at: p, near: 20, group: 'call', max: 4, vary: .06 }); },
+  speaks: kind => kind in CALLS
+};
+export const audioState = () => ({ state: ac?.state, ready: Object.keys(clips).length, total: FILES.length, live: Object.fromEntries(Object.entries(live).filter(e => e[1].length).map(([k, v]) => [k, v.length])) });

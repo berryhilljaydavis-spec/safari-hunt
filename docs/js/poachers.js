@@ -1,9 +1,9 @@
 import * as THREE from '../lib/three.module.min.js';
-import { ground, collide, boom, riverX, WATER, BOUND, lerp } from './world.js?v=3';
-import { turn } from './animals.js?v=3';
-import { buildHuman, buildTruck } from './actors.js?v=3';
-import { sfx } from './audio.js?v=3';
-import { LOADOUTS, TACTICS } from './weapons.js?v=3';
+import { ground, collide, boom, riverX, WATER, BOUND, lerp } from './world.js?v=4';
+import { turn } from './animals.js?v=4';
+import { buildHuman, buildTruck } from './actors.js?v=4';
+import { sfx } from './audio.js?v=4';
+import { LOADOUTS, TACTICS } from './weapons.js?v=4';
 
 const V = THREE.Vector3, tmp = new V(), from = new V(), to = new V(), clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 /** Seats in the truck: driver, passenger, then gunmen standing in the bed. */
@@ -73,7 +73,7 @@ export function createPoachers(scene) {
         if (!raid.halt && (d < (g.driving ? 13 : 33) || (raid.stuck > 3 && d < 95)) && (!g.driving || g.speed < 4)) raid.halt = true;
         if (raid.halt && g.driving && g.speed > 8) raid.halt = false;
         drive(dt, F, d);
-        if (raid.halt && Math.abs(car.v) < 1) { car.v = 0; raid.halt = false; raid.state = 'fight'; for (const m of raid.alive) m.leave(car); sfx.door(); }
+        if (raid.halt && Math.abs(car.v) < 1) { car.v = 0; raid.halt = false; raid.state = 'fight'; for (const m of raid.alive) m.leave(car); sfx.door(car.p); }
       } else {
         car.v = 0; const near = Math.min(...raid.alive.map(m => Math.hypot(F.x - m.p.x, F.z - m.p.z)));
         // When the hunter gets away, everyone climbs back in and gives chase.
@@ -119,7 +119,7 @@ export function createPoachers(scene) {
     h.pose({ sit: m.sit, speed: m.aboard ? 0 : m.speed, x: lx, z: lz, turn: m.aboard || dt < .001 ? 0 : turn(0, m.yaw - yaw0, 9) / dt, aim: ready, pitch: ready ? pitch : .1, look: 0, kick: m.flash > 0 ? .03 : 0 }, dt);
   }
   function fire(m, d, g) {
-    m.flash = .05; m.h.gun.flash.getWorldPosition(from); sfx.enemy(d); const F = g.focus;
+    m.flash = .05; m.h.gun.flash.getWorldPosition(from); sfx.enemy(from, m.h.kind); if (Math.random() < .5) sfx.whiz(); const F = g.focus;
     // Harder to hit when far away, on the move or crossing at speed.
     const chance = clamp(.62 - d * .009 - g.speed * (g.driving ? .014 : .035), .07, .6) * m.gun.aim, hit = Math.random() < chance; to.set(F.x, F.y + (g.driving ? 1.1 : 1.2), F.z);
     if (!hit) to.add(tmp.set(Math.random() - .5, Math.random() * .6 - .1, Math.random() - .5).multiplyScalar(2.4 + d * .05)); tmp.subVectors(to, from).multiplyScalar(hit ? 1 : 1.6); to.copy(from).add(tmp);

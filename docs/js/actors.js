@@ -1,7 +1,7 @@
 import * as THREE from '../lib/three.module.min.js';
-import { Geo, mesh } from './geo.js?v=3';
-import { noiseMap } from './materials.js?v=3';
-import { models, skinned } from './assets.js?v=3';
+import { Geo, mesh } from './geo.js?v=4';
+import { noiseMap } from './materials.js?v=4';
+import { models, skinned } from './assets.js?v=4';
 
 const V = THREE.Vector3, wood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: THREE.DoubleSide }), mats = {};
 const flashMap = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.translate(32, 32); for (let i = 0; i < 9; i++) { const k = g.createLinearGradient(0, 0, 30, 0); k.addColorStop(0, '#fffbe8'); k.addColorStop(.4, '#ffc560cc'); k.addColorStop(1, '#ff7a1000'); g.fillStyle = k; g.rotate(.698); g.beginPath(); g.moveTo(0, -5); g.lineTo(18 + i % 3 * 6, 0); g.lineTo(0, 5); g.fill(); } return new THREE.CanvasTexture(c); })();
@@ -50,7 +50,7 @@ export function buildHuman(kind, guns, tint) {
       st.acc = mix(st.acc, lim((v - st.sp) / Math.max(dt, .001), -14, 14), k(8)); st.sp = v;
       st.amp = mix(st.amp, go, k(go > st.amp ? 9 : 7)); st.run = mix(st.run, lim((v - 3.2) / 2.6, 0, 1), k(7)); st.up = mix(st.up, s.aim ? 1 : 0, k(s.aim ? 15 : 7)); st.work = mix(st.work, s.reload != null ? 1 : 0, k(10));
       const { amp, run } = st, up = ease(st.up), cycle = mix(mix(.9, 1.5, lim(v / 2.4, 0, 1)), 3.1, run), duty = mix(.62, .37, run), reachZ = step ? .06 : cycle * duty / 2;
-      st.ph = (st.ph + (step ? 1.5 * dt : v * dt / cycle)) % 1; const ph = st.ph, w = ph * Math.PI * 2;
+      const beat = st.ph * 2 | 0; st.ph = (st.ph + (step ? 1.5 * dt : v * dt / cycle)) % 1; const ph = st.ph; if (s.step && v > .35 && (ph * 2 | 0) !== beat) s.step(run > .5); const w = ph * Math.PI * 2;
       // Hips turn towards the direction of travel, so strafing legs do not cross over.
       const dir = Math.atan2(s.x, s.z), back = Math.abs(dir) > 1.75, away = back ? wrap(dir + Math.PI) : dir; st.hip = mix(st.hip, go > .2 && !step ? lim(away * .65, -.8, .8) : -.3 * mix(.6, 1, up), k(8));
       const dx = step ? 0 : Math.sin(dir), dz = step ? 1 : Math.cos(dir), fw = lim(dz, -1, 1);

@@ -1,9 +1,9 @@
 import * as THREE from '../lib/three.module.min.js';
-import { rr } from './geo.js';
-import { ground, riverDist, riverX, collide, WATER, BOUND, lerp } from './world.js';
-import { SPECIES, HERDS } from './species.js';
-import { models, skinned } from './assets.js';
-import { sfx } from './audio.js';
+import { rr } from './geo.js?v=3';
+import { ground, riverDist, riverX, collide, WATER, BOUND, lerp } from './world.js?v=3';
+import { SPECIES, HERDS } from './species.js?v=3';
+import { models, skinned } from './assets.js?v=3';
+import { sfx } from './audio.js?v=3';
 
 const tmp = new THREE.Vector3(), turn = (a, b, m) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + Math.max(-m, Math.min(m, d)); };
 export { turn };
@@ -35,7 +35,7 @@ class Animal {
 
   update(dt, g) {
     const s = this.spec, p = this.p, foe = g.focus, dx = foe.x - p.x, dz = foe.z - p.z, d = Math.hypot(dx, dz);
-    this.root.visible = d < 260; this.mesh.castShadow = d < 45; this.detail(d < (this.near ? 30 : 27) * (g.zoom ? 2.2 : 1));
+    this.root.visible = d < (g.zoom > 2 ? 440 : 260); this.mesh.castShadow = d < 45; this.detail(d < (this.near ? 30 : 27) * Math.max(1, g.zoom));
     if (this.dead) {
       this.dead += dt; const k = Math.min(1, this.dead / .55);
       this.tilt.rotation.z = 1.5 * k * k * this.fall; this.tilt.position.y = this.radius * .9 * this.scale * k;

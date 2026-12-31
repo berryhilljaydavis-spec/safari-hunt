@@ -51,5 +51,5 @@ export function skinned(m, lod = 'near', materials = m.materials) {
   return { mesh, bones };
 }
 export async function loadGear() {
-  await Promise.all(['hunter', 'poacher', 'ar15', 'ak', 'truck'].map(async n => { const [b, map] = await Promise.all([bytes(n + '.bin'), texture(n + '.jpg', { repeat: true })]); models[n] = { ...unpack(b), map }; }));
+  await Promise.all(['hunter', 'poacher', 'rifle', 'shotgun', 'double', 'dmr', 'sniper', 'ar15', 'ak', 'truck'].map(async n => { const [b, map] = await Promise.all([bytes(n + '.bin'), texture(n + '.jpg', { repeat: true })]); models[n] = { ...unpack(b), map }; }));
 }

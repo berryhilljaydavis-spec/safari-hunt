@@ -34,6 +34,10 @@ function tone(type, a, b, len, vol, delay = 0) {
 export const sfx = {
   shot() { burst(.16, 7000, 700, 1); burst(1.5, 1100, 90, .55); tone('sine', 150, 38, .28, .8); },
   ar() { burst(.07, 6500, 1200, .7); burst(.35, 1500, 160, .28); tone('sine', 190, 60, .09, .45); },
+  blast() { burst(.2, 5000, 400, 1); burst(1.6, 800, 70, .7); tone('sine', 120, 30, .35, .9); },
+  buy() { tone('triangle', 660, 660, .12, .2); tone('triangle', 990, 990, .3, .2, .1); },
+  level() { [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, .28, .2, i * .1)); },
+  pickup() { burst(.06, 2600, 1500, .3, 'bandpass', 3); tone('triangle', 440, 660, .15, .2, .05); },
   enemy(d) { const v = Math.max(.12, .75 - d * .011); burst(.08, 4200 - d * 40, 700, v * .8); burst(.5, 900, 110, v * .5); tone('sine', 150, 55, .1, v * .4); },
   horn() { for (const f of [310, 392]) { tone('sawtooth', f, f * .99, .35, .1); tone('sawtooth', f, f * .99, .7, .1, .45); } },
   bolt() { burst(.05, 3500, 2000, .22, 'bandpass', 3); burst(.06, 2600, 1500, .25, 'bandpass', 3, .13); },

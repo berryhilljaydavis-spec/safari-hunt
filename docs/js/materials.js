@@ -1,5 +1,5 @@
 import * as THREE from '../lib/three.module.min.js';
-import { texture } from './assets.js';
+import { texture } from './assets.js?v=3';
 
 export const time = { value: 0 }, reach = { value: 1 }, peek = { value: 3 }, viewer = { value: new THREE.Vector3() };
 export const SUN = new THREE.Vector3(-.62, .34, .56).normalize();

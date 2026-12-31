@@ -26,7 +26,9 @@ body:not(.play) #hud{display:none}
 #top{right:calc(12px + var(--r));top:calc(12px + var(--t));display:flex;gap:8px;align-items:center}
 #score{font-size:26px;font-weight:700;text-shadow:0 1px 4px #0008;margin-right:4px;font-variant-numeric:tabular-nums}
 #top button{border-radius:10px;padding:0 14px}
-#msg{left:50%;top:calc(16px + var(--t));transform:translateX(-50%);max-width:46vw;padding:9px 14px;border-radius:10px;background:var(--panel);font-weight:600;font-size:16px;text-align:center;opacity:0;transition:opacity .25s;pointer-events:none}
+#score{line-height:1;text-align:right}#score+small{position:absolute}
+#rankrow{display:flex;align-items:center;gap:7px;margin-top:5px;font-size:12px}#xpbar{flex:1;height:5px;border-radius:3px;background:#0007;overflow:hidden}#xp{height:100%;background:#ffd873;transform-origin:left}
+#msg{left:calc(50% - 90px);top:calc(16px + var(--t));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 460px);padding:9px 14px;border-radius:10px;background:var(--panel);font-weight:600;font-size:16px;text-align:center;opacity:0;transition:opacity .25s;pointer-events:none}
 #msg.on{opacity:1}#msg.bad{background:#a63a1de6}#msg.good{background:#4d6a2ae6}
 #status{left:50%;bottom:calc(14px + var(--b));transform:translateX(-50%);width:190px;text-align:center;font-size:14px;font-weight:600;text-shadow:0 1px 3px #000a;pointer-events:none}
 #hpbar{height:9px;border-radius:5px;background:#0007;overflow:hidden;margin-top:5px}
@@ -37,8 +39,11 @@ body:not(.play) #hud{display:none}
 #aim.on{background:var(--sand);color:var(--ink)}
 #reload{right:calc(30px + var(--r));bottom:calc(138px + var(--b));width:68px;height:68px;font-size:13px}
 #drive{right:calc(116px + var(--r));bottom:calc(108px + var(--b));height:52px;padding:0 20px;border-radius:26px;background:var(--sand);color:var(--ink);font-size:16px}
-#swap{right:calc(116px + var(--r));bottom:calc(174px + var(--b));height:46px;padding:0 16px;border-radius:23px;font-size:14px;display:none}.raid #swap{display:block}
-.driving #swap,.driving #fire,.driving #aim,.driving #reload,.driving #cross,.driving #ammo{display:none}
+#swap{right:calc(212px + var(--r));bottom:calc(30px + var(--b));height:48px;padding:0 14px;border-radius:24px;font-size:13px;max-width:128px;line-height:1.1}
+#zoom{right:calc(116px + var(--r));bottom:calc(108px + var(--b));width:60px;height:60px;border-radius:50%;padding:0;background:var(--sand);color:var(--ink);font-size:17px}
+#shopgo{left:50%;bottom:calc(74px + var(--b));transform:translateX(-50%);height:46px;padding:0 20px;border-radius:23px;background:var(--sand);color:var(--ink)}
+.aiming #drive,.aiming #swap,.aiming #shopgo{display:none}
+.driving #swap,.driving #zoom,.driving #fire,.driving #aim,.driving #reload,.driving #cross,.driving #ammo{display:none}
 .driving #drive{right:calc(28px + var(--r));bottom:calc(40px + var(--b));height:60px;border-radius:30px;padding:0 26px}
 #cross{left:50%;top:50%;width:26px;height:26px;margin:-13px;pointer-events:none;opacity:.8}
 #cross:before,#cross:after{content:"";position:absolute;background:#fff;box-shadow:0 0 2px #000}
@@ -52,9 +57,19 @@ body:not(.play) #hud{display:none}
 .play #stick{display:block}
 #stick i{position:absolute;left:50%;top:50%;width:0;height:0;margin:-6px -8px;border:8px solid #0000;border-top:0;border-bottom:11px solid #fff}
 #stick i:nth-child(1){transform:translateY(-52px)}#stick i:nth-child(2){transform:rotate(90deg) translateY(-52px)}#stick i:nth-child(3){transform:rotate(180deg) translateY(-52px)}#stick i:nth-child(4){transform:rotate(270deg) translateY(-52px)}
-#stick.on{background:#1c170ba6}#knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border-radius:50%;background:#f3e3b8;color:#241f12;font-size:13px;font-weight:700;line-height:58px;text-align:center}
+#stick.on{background:#1c170ba6}#stick.fast{border-color:#ffd873}#stick.fast #knob{background:#ffd873}.play:not(.driving) #stick.fast #knob:before{content:"Run"}#knob{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px;border-radius:50%;background:#f3e3b8;color:#241f12;font-size:13px;font-weight:700;line-height:58px;text-align:center}
 #knob:before{content:"Move"}.driving #knob:before{content:"Steer"}
 #hint{left:calc(40px + var(--l));bottom:calc(40px + var(--b));font-size:14px;font-weight:600;opacity:.8;text-shadow:0 1px 3px #000a;pointer-events:none}
+#scope{inset:0;display:none;pointer-events:none;background:radial-gradient(circle at 50% 50%,#0000 0 43.2vmin,#000c 44.4vmin,#000 45vmin)}
+.scoped #scope{display:block}.scoped #cross,.scoped #map{display:none}
+#scope:before,#scope:after{content:"";position:absolute;background:#111}
+#scope:before{left:50%;top:calc(50% - 45vmin);width:1.5px;height:90vmin;margin-left:-.75px}#scope:after{top:50%;left:calc(50% - 45vmin);height:1.5px;width:90vmin;margin-top:-.75px}
+#scope i{position:absolute;background:#111}#scope i:nth-child(1){left:calc(50% - 45vmin);top:calc(50% - 2px);width:24vmin;height:4px}#scope i:nth-child(2){left:calc(50% + 21vmin);top:calc(50% - 2px);width:24vmin;height:4px}#scope i:nth-child(3){left:calc(50% - 2px);top:calc(50% + 21vmin);width:4px;height:24vmin}
+#scope i:nth-child(n+4){width:2.4vmin;height:1.5px;left:calc(50% - 1.2vmin)}#scope i:nth-child(4){top:calc(50% + 5vmin)}#scope i:nth-child(5){top:calc(50% + 10vmin)}#scope i:nth-child(6){top:calc(50% + 15vmin)}
+#scope u{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#111}.hot #scope u{background:#ff3d1c;box-shadow:0 0 6px #ff3d1c}
+#dist{position:absolute;left:calc(50% + 6vmin);top:calc(50% + 4vmin);font-size:15px;font-weight:700;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000}
+#toast{left:50%;top:calc(66px + var(--t));transform:translateX(-50%) translateY(-8px);display:flex;flex-direction:column;gap:2px;text-align:center;max-width:44vw;padding:9px 16px;border-radius:10px;background:#f3e3b8f2;color:var(--ink);opacity:0;transition:opacity .22s,transform .22s;pointer-events:none;font-size:14px;line-height:1.3}
+#toast.on{opacity:1;transform:translateX(-50%)}#toast b{font-size:17px}#toast.level{background:#ffd873}
 #hurt{inset:0;pointer-events:none;opacity:0;transition:opacity .3s;background:#a8200e66}
 .sheet{position:absolute;inset:0;display:none;padding:calc(16px + var(--t)) calc(24px + var(--r)) calc(16px + var(--b)) calc(24px + var(--l))}
 .menu #menu{display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;background:linear-gradient(#0000 10%,#1c170bd9)}
@@ -63,34 +78,45 @@ h1{font-size:clamp(34px,9vmin,64px);line-height:1;margin:0 0 8px;font-weight:800
 .main:disabled{opacity:.6}
 .row{display:flex;gap:10px;margin-top:6px}
 .main{background:var(--rust);font-size:18px;padding:0 28px;min-height:52px;border-radius:12px}.row .mute{border-radius:12px;padding:0 16px}
-.paused #journal{display:block;background:#1c170bee;overflow:auto;-webkit-overflow-scrolling:touch}
-#journal header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}#journal h2{margin:0;font-size:24px}
-#journal .mute{border-radius:10px;padding:0 14px}#resume{border-radius:10px;background:var(--rust);padding:0 20px}
-ul{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:0 28px}
+.paused .sheet.open{display:block;background:#1c170bf5;overflow:auto;-webkit-overflow-scrolling:touch}.paused #stick{display:none}
+.sheet header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.sheet h2{margin:0;font-size:24px}.sheet h2+p{margin:2px 0 0;font-size:15px;color:var(--sand)}.sheet .row{margin:0;flex:none}#journal h3.part{margin:22px 0 4px;font-size:18px}
+.sheet header button{border-radius:10px;padding:0 14px}.sheet header .close{background:var(--rust);padding:0 20px}
+#goods,#rack{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.card{display:flex;flex-direction:column;justify-content:flex-start;background:#fff1;border:1px solid #fff2;border-radius:12px;padding:12px;font-size:14px}.card.held{border-color:var(--sand)}
+.card img{width:100%;height:76px;object-fit:contain;background:#cfc3a322;border-radius:8px}.card h3{margin:9px 0 2px;font-size:17px}.card p{margin:0 0 7px;line-height:1.3;color:#fffc}.card .zoom{margin-top:6px;color:var(--sand);font-weight:600}
+.stat{display:flex;align-items:center;gap:8px;font-size:13px;margin:2px 0}.stat span{width:46px}.stat i{flex:1;height:6px;border-radius:3px;background:#0006;overflow:hidden}.stat b{display:block;height:100%;background:var(--sand)}
+.card button{margin-top:auto;border-radius:10px;background:var(--rust);width:100%}.card button:disabled{background:#fff2;color:#fffb}
+.set{display:flex;flex-wrap:wrap;align-items:center;gap:10px 28px;margin:4px 0 0;font-size:16px}.set label{display:flex;align-items:center;gap:10px;min-height:44px}.set input[type=range]{width:180px;accent-color:#f3e3b8;touch-action:auto}.set input[type=checkbox]{width:22px;height:22px;accent-color:#c4502c}
+li>b{white-space:nowrap;padding-left:10px}
+ul{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:0 28px}
 li{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #fff2;font-size:16px}li.got{color:#b9dc7c}em{font-style:normal;font-size:13px;color:#ff9b7d;margin-left:4px}
 #credits{font-size:14px;color:#fffb;margin:16px 0}#credits a{color:var(--sand)}
 #rotate{display:none}
-@media(orientation:portrait){#rotate{display:block;color:var(--sand);font-weight:600}#msg{top:calc(130px + var(--t));max-width:86vw}#status{bottom:calc(250px + var(--b))}}
+@media(orientation:portrait){#rotate{display:block;color:var(--sand);font-weight:600}#msg{left:50%;top:calc(130px + var(--t));max-width:86vw}#toast{top:calc(186px + var(--t));max-width:86vw}#swap{right:calc(132px + var(--r));bottom:calc(178px + var(--b))}#status{bottom:calc(250px + var(--b))}}
 @media(hover:hover) and (pointer:fine){#hint,.play #stick{display:none}}
 </style>
 </head>
 <body class="menu">
 <canvas id="view"></canvas><div id="pad"></div>
 <div id="hud">
-  <div id="hurt"></div><canvas id="map" width="220" height="220"></canvas>
-  <div id="top"><span id="score">0</span><button id="log"><span id="species"></span></button></div>
-  <div id="msg" role="status"></div><div id="cross"></div><div id="marker"></div>
-  <div id="status"><span id="ammo"></span><div id="hpbar"><div id="hp"></div></div></div>
-  <button id="aim" class="act">Aim</button><button id="fire" class="act">Fire</button><button id="reload" class="act">Reload</button><button id="swap">Rifle</button><button id="drive" hidden>Drive</button>
+  <div id="scope"><i></i><i></i><i></i><i></i><i></i><i></i><u></u><span id="dist"></span></div><div id="hurt"></div><canvas id="map" width="220" height="220"></canvas>
+  <div id="top"><span id="score">0</span><button id="arms">Guns</button><button id="log"><span id="species"></span></button></div>
+  <div id="msg" role="status"></div><div id="toast" role="status"></div><div id="cross"></div><div id="marker"></div>
+  <div id="status"><span id="ammo"></span><div id="hpbar"><div id="hp"></div></div><div id="rankrow"><span>Level <b id="lv">1</b></span><div id="xpbar"><div id="xp"></div></div></div></div>
+  <button id="aim" class="act">Aim</button><button id="fire" class="act">Fire</button><button id="reload" class="act">Reload</button><button id="swap" hidden></button><button id="zoom" hidden>4x</button><button id="shopgo" hidden>Camp shop</button><button id="drive" hidden>Drive</button>
 </div>
 <div id="stick"><i></i><i></i><i></i><i></i><div id="knob"></div></div>
 <section id="menu" class="sheet">
   <h1 id="title">Safari Hunt</h1><p id="sub">Hunt all 17 species. Lions, hyenas and crocodiles hunt back.</p>
-  <p id="how">Left thumb moves and drives. Right thumb looks around. Red dots on the map are animals that attack. Crocodiles and leopards never show until they strike. After every 7 kills, a gang of poachers drives in to attack and you get an AR-15.</p>
+  <p id="how">Left thumb moves and drives. Right thumb looks around, even while holding Fire. Red dots attack. Kills earn points and levels. Return to camp, the white triangle on the map, to buy guns. Every 7 kills a poacher gang attacks, and they drop their guns.</p>
   <p id="rotate">Turn your phone sideways for the best view.</p>
   <div class="row"><button id="go" class="main" disabled>Loading</button><button class="mute"></button></div>
 </section>
-<section id="journal" class="sheet scroll"><header><h2>Hunting log</h2><div class="row"><button class="mute"></button><button id="resume">Resume</button></div></header><ul id="list"></ul><p id="credits">Models and photos by hendrikReyneke, LasquetiSpice, David_Holiday, Poly Haven and others. <a href="credits.html">Full credits</a></p></section>
-<script type="module" src="js/main.js"></script>
+<section id="journal" class="sheet scroll"><header><div><h2>Hunting log</h2><p id="rank"></p></div><div class="row"><button class="mute"></button><button class="close">Resume</button></div></header>
+  <div class="set"><label>Look speed <input id="sens" type="range" min=".4" max="2" step=".1"></label><label><input id="assist" type="checkbox"> Aim assist</label></div>
+  <h3 class="part">Rewards</h3><ul id="goals"></ul><h3 class="part">This hunt</h3><ul id="list"></ul><p id="credits">Models and photos by hendrikReyneke, LasquetiSpice, David_Holiday, MartijnVaes, Poly Haven and others. <a href="credits.html">Full credits</a></p></section>
+<section id="guns" class="sheet scroll"><header><div><h2>Your guns</h2><p class="purse"></p></div><button class="close">Resume</button></header><ul id="rack"></ul></section>
+<section id="shop" class="sheet scroll"><header><div><h2>Camp shop</h2><p class="purse"></p></div><button class="close">Leave shop</button></header><ul id="goods"></ul></section>
+<script type="module" src="js/main.js?v=3"></script>
 </body>
 </html>

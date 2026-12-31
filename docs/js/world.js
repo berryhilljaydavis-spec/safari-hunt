@@ -1,7 +1,7 @@
 import * as THREE from '../lib/three.module.min.js';
-import { Geo, rnd, rr, mesh } from './geo.js';
-import { surface, groundMaterial, foliage, skyMaterial, waterMaterial, contactMaterial, viewer, tex, rockMaterial, barkMaterial } from './materials.js';
-import { models, bytes, unpack } from './assets.js';
+import { Geo, rnd, rr, mesh } from './geo.js?v=3';
+import { surface, groundMaterial, foliage, skyMaterial, waterMaterial, contactMaterial, viewer, tex, rockMaterial, barkMaterial } from './materials.js?v=3';
+import { models, bytes, unpack } from './assets.js?v=3';
 
 export const loadFlora = () => Promise.all(['acacia', 'olive', 'rock'].map(async n => { models[n] = unpack(await bytes(n + '.bin')); }));
 
@@ -56,7 +56,7 @@ function groundColor(x, z, out, aux) {
 
 export const colliders = [];
 const grid = new Map(), key = (x, z) => Math.floor(x / 10) * 1000 + Math.floor(z / 10);
-function addCollider(x, z, r) {
+export function addCollider(x, z, r) {
   const c = { x, z, r }; colliders.push(c);
   const k = key(x, z); grid.has(k) ? grid.get(k).push(c) : grid.set(k, [c]);
 }

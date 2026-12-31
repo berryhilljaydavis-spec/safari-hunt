@@ -11,6 +11,7 @@ import { createProgress, REWARDS, xpFor, MAX_LEVEL } from './progress.js?v=5';
 import { gunPictures } from './pictures.js?v=5';
 import { createPoachers } from './poachers.js?v=5';
 import { createSidekick } from './sidekick.js?v=5';
+import { createPost } from './post.js?v=5';
 import { createEffects } from './effects.js?v=5';
 import { sfx, slowSound, blaze, engine, gangEngine, surroundings, listen, hush, preload, audioState, unlock, toggleMute, isMuted, suspend } from './audio.js?v=5';
 
@@ -23,8 +24,8 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene(); scene.fog = new THREE.Fog('#d9c9ab', 60, 460);
 const camera = new THREE.PerspectiveCamera(60, 1, .15, 1000);
-scene.add(new THREE.HemisphereLight('#c4d8ee', '#94744a', 1.45));
-const sun = new THREE.DirectionalLight('#ffd6a0', 3.7); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+scene.add(new THREE.HemisphereLight('#c9dcf2', '#a08a66', 2.1));
+const sun = new THREE.DirectionalLight('#ffe2bd', 4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 1, far: 190 }); sun.shadow.bias = -.002; sun.shadow.normalBias = .06;
 scene.add(sun, sun.target);
 
@@ -37,7 +38,7 @@ const raid = createPoachers(scene), mate = createSidekick(scene), fx = createEff
 const STALL = { x: -3.6, z: 7.6 }, stall = buildStall(); stall.position.set(STALL.x, ground(STALL.x, STALL.z), STALL.z); stall.rotation.y = 2.75; scene.add(stall); addCollider(STALL.x, STALL.z, 1.3);
 { // Ambient reflections come from the same sky the player sees.
   const pm = new THREE.PMREMGenerator(renderer), s = new THREE.Scene(), floor = new THREE.Mesh(new THREE.CircleGeometry(650, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#8a6a3e' })); floor.position.y = -20;
-  s.add(world.sky, floor); scene.environment = pm.fromScene(s, 0, 1, 900).texture; scene.environmentIntensity = .55; scene.add(world.sky); pm.dispose();
+  s.add(world.sky, floor); scene.environment = pm.fromScene(s, 0, 1, 900).texture; scene.environmentIntensity = .7; scene.add(world.sky); pm.dispose();
 }
 const blobs = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), contactMaterial(), animals.all.length + 10); blobs.frustumCulled = false; scene.add(blobs);
 const slot = new THREE.Object3D(), upv = new THREE.Vector3(0, 1, 0), tn = new THREE.Vector3(), spinQ = new THREE.Quaternion();
@@ -327,7 +328,8 @@ const toasts = []; let toastT = null;
 function toast(kind, title, text) { toasts[kind === 'gun' ? 'unshift' : 'push']({ kind, title, text }); if (!toastT) nextToast(); }
 function nextToast() { const t = toasts.shift(), e = $('toast'); if (!t) { toastT = null; e.className = ''; return; } e.innerHTML = ''; const b = document.createElement('b'), s = document.createElement('span'); b.textContent = t.title; s.textContent = t.text; e.append(b, s); e.className = `on ${t.kind}`; sfx.coins(); hud(); toastT = setTimeout(() => { e.className = ''; toastT = setTimeout(nextToast, 250); }, 2900); }
 document.addEventListener('visibilitychange', () => { suspend(document.hidden); if (document.hidden) { stopInput(); if (mode === 'play') $('log').onclick(); } });
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+const post = createPost(renderer, scene, camera);
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); post.resize(); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
 // Simulation
@@ -444,14 +446,23 @@ function soundscape(dt) {
   // Undisturbed animals call now and then. Ambush hunters stay silent.
   if (mode === 'play' && (callT -= dt) < 0) { callT = 5 + Math.random() * 8; const near = animals.all.filter(a => !a.dead && a.state === 'idle' && !a.spec.stalk && a.kind !== 'crocodile' && sfx.speaks(a.kind) && a.p.distanceTo(f) < 130); if (near.length) { const a = near[Math.random() * near.length | 0]; sfx.call(a.kind, a.p, .8); } }
 }
+const warm = new Set(); let hot = false;
+/** Living things glow through a thermal scope. */
+function thermal(on) {
+  if (on === hot) return; hot = on; post.heat = on; if (!warm.size) for (const r of [...animals.all.map(a => a.root), ...raid.gang.map(g => g.root), mate.root]) r.traverse(o => { if (o.isSkinnedMesh) for (const m of [o.material].flat()) warm.add(m); });
+  for (const m of warm) { m.emissive.set(on ? '#ffffff' : '#000000'); m.emissiveIntensity = on ? 12 : 1; } document.body.classList.toggle('heat', on && !post.quality);
+}
+function draw() { post.slow = lerp(post.slow, focus.left > 0 ? 1 : 0, .12); if (post.slow < .01) post.slow = 0; thermal(gun.scoped && prog.fitted(gun.kind, 'scope') === 'heat'); post.render(); }
 let last = 0, slow = 0;
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; hush(mode === 'pause'); if (mode === 'pause' || raw <= 0) return;
-  step(Math.min(raw, .05)); renderer.render(scene, camera);
+  step(Math.min(raw, .05)); draw();
   // Drop resolution on phones that cannot hold a smooth frame rate.
-  slow = lerp(slow, raw, .02); if (slow > .026 && ratio > 1 && clock > 5) { ratio = Math.max(1, ratio - .25); renderer.setPixelRatio(ratio); if (ratio < 1.5) reach.value = .7; if (ratio <= 1 && sun.shadow.mapSize.x > 1024) { sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; } resize(); slow = .016; }
+  slow = lerp(slow, raw, .02); if (Math.abs(slow - .0333) < .0012) return; // Low Power Mode holds every page at a steady 30.
+  if (slow > .026 && post.quality > 1 && clock > 5) { post.quality = 1; slow = .018; }
+  else if (slow > .026 && ratio > 1 && clock > 5) { ratio = Math.max(1, ratio - .25); renderer.setPixelRatio(ratio); if (ratio < 1.5) reach.value = .7; if (ratio <= 1 && sun.shadow.mapSize.x > 1024) { sun.shadow.mapSize.set(1024, 1024); sun.shadow.map?.dispose(); sun.shadow.map = null; } resize(); slow = .016; } else if (slow > .03 && post.quality && clock > 5) { post.quality = 0; world.lite(); renderer.toneMappingExposure = 1.05; slow = .018; }
 }
 reset(); game.over = true; if (best) $('sub').textContent = `Best score: ${best}`;
-if (new URLSearchParams(location.search).has('debug')) window.dbg = { mate, riverX, fx, focus, focusStart, FORDS, fire, cast, openBench, P0, audioState, sfx, prog, drops, drop, swap, openSheet, closeSheet, look, nextZoom, hunter, atCamp, STALL, fillSheet, raid, startRaid, equip, get kills() { return kills; }, game, man, car, cam, gun, input, animals, step, setDriving, shoot, start, renderer, scene, camera, aimAt, get mode() { return mode; }, get score() { return score; }, render: () => renderer.render(scene, camera) };
-renderer.compile(scene, camera); $('go').textContent = 'Start hunting'; $('go').disabled = false; preload();
+if (new URLSearchParams(location.search).has('debug')) window.dbg = { world, thermal, closeSheet, mate, riverX, fx, focus, focusStart, FORDS, fire, cast, openBench, P0, audioState, sfx, prog, drops, drop, swap, openSheet, look, nextZoom, hunter, atCamp, STALL, fillSheet, raid, startRaid, equip, get kills() { return kills; }, game, man, car, cam, gun, input, animals, step, setDriving, shoot, start, renderer, scene, camera, aimAt, get mode() { return mode; }, get score() { return score; }, render: draw, post };
+renderer.setRenderTarget(post.target); renderer.compile(scene, camera); renderer.setRenderTarget(null); $('go').textContent = 'Start hunting'; $('go').disabled = false; preload();
 requestAnimationFrame(t => { last = t; frame(t); });

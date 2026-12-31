@@ -1,4 +1,5 @@
 import * as THREE from '../lib/three.module.min.js';
+import { noiseMap } from './materials.js?v=5';
 
 const base = new URL('../assets/', import.meta.url).href, texLoader = new THREE.TextureLoader();
 export const progress = { done: 0, total: 0, on: null };
@@ -26,8 +27,17 @@ export function unpack(buf) {
 /** Hair cards keep one outward normal on both faces, so they shade like a soft volume. */
 const twoFaced = m => { m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); }; return m; };
 /** Light through the coat edge, so fur does not look like plastic. */
-function furRim(m) {
-  m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'float rimF=pow(1.-saturate(dot(normalize(vViewPosition),normal)),3.); outgoingLight+=diffuseColor.rgb*rimF*.55;\n#include <opaque_fragment>'); };
+function furRim(m, hide) {
+  // Hair or wrinkles finer than the photo texture, seen only from close by.
+  m.customProgramCacheKey = () => 'coat' + !!hide;
+  m.onBeforeCompile = s => { s.uniforms.uNoise = noiseMap; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest, vRestN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest=position; vRestN=normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vRest, vRestN; uniform sampler2D uNoise; float coat, coatK;
+      float hair(vec2 p){ ${hide ? 'return texture2D(uNoise,p*1.7).a*.6+texture2D(uNoise,p*5.).a*.4;' : 'vec2 w=p+(texture2D(uNoise,p*.8).rg-.5)*.12; return texture2D(uNoise,vec2(w.x*2.2,w.y*13.)).g*.55+texture2D(uNoise,vec2(w.x*4.,w.y*21.)).r*.45;'} }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+      coatK=1.-smoothstep(5.,17.,length(vViewPosition)); coat=.5; if(coatK>0.){ vec3 a=abs(vRestN); a=a*a/dot(a,a); coat=hair(vRest.zy)*a.x+hair(vRest.zx)*a.y+hair(vRest.yx)*a.z; diffuseColor.rgb*=1.+(coat-.5)*${hide ? '1.1' : '1.25'}*coatK; }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      if(coatK>0.){ vec3 dx=dFdx(-vViewPosition), dy=dFdy(-vViewPosition), r1=cross(dy,normal), r2=cross(normal,dx); float det=dot(dx,r1); normal=normalize(abs(det)*normal-sign(det)*(dFdx(coat)*r1+dFdy(coat)*r2)*${hide ? '.022' : '.012'}*coatK); }`); s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'float rimF=pow(1.-saturate(dot(normalize(vViewPosition),normal)),3.); outgoingLight+=diffuseColor.rgb*rimF*.55;\n#include <opaque_fragment>'); };
   return m;
 }
 const HAIR = { lion: '#8a5a30', warthog: '#4a3020', baboon: '#81704c' }, ROUGH = { hippo: .5, crocodile: .55, elephant: .9, rhino: .9, buffalo: .75 };
@@ -37,7 +47,7 @@ export async function loadAnimals(names) {
   const hairMap = texture('hair.png');
   await Promise.all(names.map(async n => {
     const m = unpack(await bytes(n + '.bin')), [map, normalMap] = await Promise.all([texture(n + '.jpg'), m.normal ? texture(n + '_n.jpg', { color: false }) : null]);
-    m.materials = [furRim(new THREE.MeshStandardMaterial({ map, normalMap, roughness: ROUGH[n] || .85, envMapIntensity: .8 }))];
+    m.materials = [furRim(new THREE.MeshStandardMaterial({ map, normalMap, roughness: ROUGH[n] || .85, envMapIntensity: .8 }), ['elephant', 'rhino', 'hippo', 'buffalo', 'crocodile', 'warthog'].includes(n))];
     if (HAIR[n]) m.materials.push(twoFaced(new THREE.MeshStandardMaterial({ map: await hairMap, color: HAIR[n], alphaTest: .35, side: THREE.DoubleSide, roughness: .8, envMapIntensity: .6 })));
     models[n] = m;
   }));

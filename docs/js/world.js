@@ -102,9 +102,9 @@ export function buildWorld(scene) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aux', new THREE.Float32BufferAttribute(aux, 3)); g.computeVertexNormals();
   const land = new THREE.Mesh(g, groundMaterial()); land.receiveShadow = true; scene.add(land);
 
-  const wv = [], wu = [], wi = [], cols = 6, rows = 400;
+  const wv = [], wu = [], wi = [], cols = 16, rows = 400;
   for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
-    const z = j / rows * SIZE - SIZE / 2; wv.push(riverX(z) + (i / cols - .5) * 28 * Math.hypot(1, riverSlope(z)), WATER, z); wu.push(i / cols, z, shallow(riverX(z) + (i / cols - .5) * 28, z));
+    const z = j / rows * SIZE - SIZE / 2; wv.push(riverX(z) + (i / cols - .5) * 28 * Math.hypot(1, riverSlope(z)), WATER, z); { const x = riverX(z) + (i / cols - .5) * 28 * Math.hypot(1, riverSlope(z)); wu.push(i / cols, WATER - rawHeight(x, z), shallow(x, z)); }
     if (j < rows && i < cols) { const k = j * (cols + 1) + i, l = k + cols + 1; wi.push(k, l, k + 1, k + 1, l, l + 1); }
   }
   const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wv, 3)); wg.setAttribute('uv2x', new THREE.Float32BufferAttribute(wu, 3)); wg.setIndex(wi);
@@ -113,7 +113,7 @@ export function buildWorld(scene) {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(700, 32, 16), skyMaterial()); sky.renderOrder = -2; scene.add(sky);
   scatter(scene); camp(scene); treeShade(scene);
   const grass = buildGrass(scene);
-  return { sky, update(p) { viewer.value.copy(p); sky.position.set(p.x, 0, p.z); grass(p); for (const t of trees) { const far = Math.hypot(t.c.x - p.x, t.c.z - p.z) > 62; if (far !== t.isFar) { t.isFar = far; t.m.geometry = far ? t.far : t.near; t.m.castShadow = !far; } } } };
+  return { sky, /** Drops the separate blades on slow phones. */ lite() { grass.near.visible = false; }, update(p) { viewer.value.copy(p); sky.position.set(p.x, 0, p.z); grass(p); for (const t of trees) { const far = Math.hypot(t.c.x - p.x, t.c.z - p.z) > 62; if (t.hide) t.m.visible = Math.hypot(t.c.x - p.x, t.c.z - p.z) < t.hide + t.m.boundingSphere.radius; if (t.far && far !== t.isFar) { t.isFar = far; t.m.geometry = far ? t.far : t.near; t.m.castShadow = !far; } } } };
 }
 
 const shade = [], trees = [];
@@ -123,13 +123,13 @@ function treeShade(scene) {
   m.computeBoundingSphere(); scene.add(m);
 }
 /** `parts` is a list of variants, each a list of [geometry, material]. */
-function instanced(scene, parts, list, { cast = true, tint = .12, size = 130 } = {}) {
+function instanced(scene, parts, list, { cast = true, tint = .12, size = 130, hide = 0 } = {}) {
   const o = new THREE.Object3D(), buckets = new Map(), c = new THREE.Color();
   for (const s of list) { const k = `${Math.floor(s.x / size)},${Math.floor(s.z / size)},${s.v % parts.length}`; buckets.has(k) ? buckets.get(k).push(s) : buckets.set(k, [s]); }
   for (const b of buckets.values()) for (const [geo, material] of parts[b[0].v % parts.length]) {
     const m = new THREE.InstancedMesh(geo, material, b.length);
     b.forEach((s, i) => { o.position.set(s.x, ground(s.x, s.z) - .12, s.z); o.rotation.set(0, s.a, 0); o.scale.set(s.s, s.s * (s.h || 1), s.s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); if (material.isMeshStandardMaterial) return; const h = hash(s.x, s.z); m.setColorAt(i, c.setRGB(1 + (h - .5) * tint * 2, 1 + (hash(s.z, s.x) - .5) * tint, 1 - h * tint)); });
-    m.castShadow = cast; m.receiveShadow = material.isMeshStandardMaterial || false; m.computeBoundingSphere(); scene.add(m); if (geo.userData.far) trees.push({ m, c: m.boundingSphere.center, near: geo, far: geo.userData.far, isFar: false });
+    m.castShadow = cast; m.receiveShadow = material.isMeshStandardMaterial || false; m.computeBoundingSphere(); scene.add(m); if (geo.userData.far || hide) trees.push({ m, c: m.boundingSphere.center, near: geo, far: geo.userData.far, isFar: false, hide });
   }
 }
 function spots(n, ok, scale, r, blot) {
@@ -162,8 +162,8 @@ function scatter(scene) {
   instanced(scene, [olive, olive, acacia], thicket(6.3, [1.05, 1.75], .3, 2.6, 1.2), { size: 50, tint: .2 });
   const bush = [0, 1, 2, 3].map(i => [[cards(3, 1.9, 1.9, k => [(i + k) % 4 / 4, 0, 1 / 4, 1], '#ffffff', .55), shrub]]);
   instanced(scene, bush, spots(300, () => true, [.6, 1.25], 0, 1));
-  instanced(scene, bush, thicket(3.1, [.8, 1.6], 0, 1.2, .5), { size: 70, tint: .22 });
-  instanced(scene, [[[cards(3, 1.5, 1.5, k => [k % 2 / 2, 0, .5, 1], '#ffffff', .5), frond]]], thicket(2.6, [.5, 1.05], 0, 0), { cast: false, size: 70, tint: .25 });
+  instanced(scene, bush, thicket(3.3, [.8, 1.7], 0, 1.2, .5), { size: 60, tint: .22, hide: 210 });
+  instanced(scene, [[[cards(3, 1.5, 1.5, k => [k % 2 / 2, 0, .5, 1], '#ffffff', .5), frond]]], thicket(2.6, [.5, 1.05], 0, 0), { cast: false, size: 60, tint: .25, hide: 120 });
 
   const baobab = new Geo(), bl = new Geo();
   baobab.loft([[0, -.6, 0, 2.1], [0, .5, 0, 1.6], [0, 2.6, 0, 1.4], [0, 5.2, 0, 1.2], [0, 6.5, 0, .6]], '#a08c7a', { sides: 14, smooth: 4 });
@@ -188,34 +188,57 @@ function cards(n, w, h, tile, color, base) {
   return g.build(true);
 }
 const tuft = (color, w) => cards(3, w, w * .8, i => [i / 4, 0, .25, 1], color, .62);
+/** Ridge tent of sagging canvas with poles, open flaps and guy ropes. */
+function canvasTent(g, x, y, z) {
+  const W = 1.75, H = 2.25, L = 2.25, wall = .5, NU = 14, NV = 9, V = (a, b, c) => new THREE.Vector3(a, b, c), base = C('#b7a67f'), low = C('#8a7049'), k = new THREE.Color();
+  const sheet = (f, nu, nv, dirt) => { face(f, nu, nv, dirt); face((u, v) => f(1 - u, v), nu, nv, dirt); };
+  const face = (f, nu, nv, dirt) => { // Smooth surface from f(u, v), with normals taken from its slope.
+    const at = (u, v) => { const p = f(u, v), e = .01, n = f(u + e, v).sub(p).cross(f(u, v + e).sub(p)).normalize(); return { p, n, u, v }; };
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const q = [at(i / nu, j / nv), at((i + 1) / nu, j / nv), at((i + 1) / nu, (j + 1) / nv), at(i / nu, (j + 1) / nv)]; for (const m of [0, 1, 2, 0, 2, 3]) { const { p, n, u, v } = q[m]; g.p.push(x + p.x, y + p.y, z + p.z); g.n.push(n.x, n.y, n.z); k.copy(base).lerp(low, Math.max(0, dirt(v)) * (.7 + .3 * noise(u * 9 + x, v * 5))); g.c.push(k.r, k.g, k.b); g.a.push(u * 4, v * 2, 1); } }
+  };
+  for (const s of [1, -1]) sheet((u, v) => { const a = s > 0 ? u : 1 - u, l = (a * 2 - 1) * L, r = Math.min(1, v / .78), d = Math.max(0, (v - .78) / .22), dip = .1 * (1 - (a * 2 - 1) ** 2) * (1 - r), sag = .15 * Math.sin(r * Math.PI) * (.75 + .25 * Math.cos(l * 3)), fold = .018 * Math.sin(l * 9 + v * 4) * r; return V(s * (W * r - sag * .75 + fold + d * .06), H - dip - (H - wall) * r - sag * .6 - d * wall, l); }, NU, NV, v => (v - .55) * 1.6);
+  for (const e of [1, -1]) for (const s of [1, -1]) { const open = e > 0 ? .62 : 0; sheet((u, v) => { const a = s * e > 0 ? u : 1 - u, h = (H - .03) * (1 - v), half = Math.min(W, (H - h) / (H - wall) * W), inner = open * half * v; return V(s * lerp(inner, half * .985, a), h, e * (L - .03) - e * .12 * Math.sin(a * 5 + v * 2) * v - e * open * .3 * (1 - a) * v); }, 5, 8, v => (v - .7) * 2); }
+  const rope = (a, b) => g.loft([[...a, .012], [...b, .012]].map(q => [x + q[0], y + q[1], z + q[2], q[3]]), '#d9cba6', { sides: 5, smooth: 1 }), pole = (a, b, r) => g.loft([[x + a[0], y + a[1], z + a[2], r], [x + b[0], y + b[1], z + b[2], r]], '#6b4d30', { sides: 7, smooth: 1 });
+  for (const e of [1, -1]) { pole([0, -.1, e * (L - .02)], [0, H + .16, e * (L - .02)], .032); rope([0, H + .05, e * L], [0, .02, e * (L + 1.9)]); for (const s of [1, -1]) { rope([s * W, wall, e * L], [s * (W + 1.1), .02, e * (L + .5)]); pole([s * (W + 1.08), -.1, e * (L + .5)], [s * (W + 1.16), .16, e * (L + .52)], .018); } }
+}
 function camp(scene) {
   const g = new Geo({ round: .05 }), y = ground(-9, 6);
-  for (const [x, z] of [[-10, 9], [-14, 3]]) {
-    const w = 1.8, h = 2.3, l = 2.2, V = (a, b, c) => new THREE.Vector3(x + a, y + b, z + c), col = '#d8c9a0';
-    g.quad(V(-w, 0, -l), V(-w, 0, l), V(0, h, l), V(0, h, -l), col); g.quad(V(w, 0, l), V(w, 0, -l), V(0, h, -l), V(0, h, l), col);
-    g.tri(V(-w, 0, l), V(w, 0, l), V(0, h, l), '#b9a878'); g.tri(V(w, 0, -l), V(-w, 0, -l), V(0, h, -l), '#b9a878');
-    g.tri(V(-.5, .01, l + .02), V(.5, .01, l + .02), V(0, 1.7, l + .02), '#4a3f2c'); addCollider(x, z, 2);
-  }
+  for (const [x, z] of [[-10, 9], [-14, 3]]) { canvasTent(g, x, y, z); addCollider(x, z, 2); }
   for (let i = 0; i < 8; i++) { const a = i * .785; g.box(-6.5 + Math.cos(a) * .8, y + .1, 4 + Math.sin(a) * .8, .35, .3, .35, '#7c6d60', .7, .7); }
   g.box(-6.5, y + .15, 4, 1.1, .16, .16, '#4a3222'); g.box(-6.5, y + .25, 4, .16, .16, 1.1, '#4a3222');
   g.box(-8, y + .3, .5, 1, .6, .6, '#7a5b36'); g.box(-7.6, y + .3, -.6, .6, .6, .6, '#556040');
   shade.push([-10, 9, 3.4], [-14, 3, 3.4], [-6.5, 4, 1.5]); scene.add(mesh(g, surface('cloth')));
 }
-/** Grass follows the player on a wrapping grid, so only newly exposed cells are rebuilt. */
-function buildGrass(scene) {
-  const S = 84, STEP = 1.45, R = 58, m = new THREE.InstancedMesh(tuft('#ffffff', 1.35), foliage(tex.grass, { sway: .09, fade: R, glow: .18, thin: .45 }), S * S);
-  m.frustumCulled = false; m.receiveShadow = true; scene.add(m);
-  const o = new THREE.Object3D(), c = new THREE.Color(), tip = C('#e2cf98'), lush = C('#8fa04a'), seen = new Int32Array(S * S * 2).fill(1e9); let lx = 1e9, lz = 1e9;
-  return q => {
-    if (Math.hypot(q.x - lx, q.z - lz) < 2.5) return;
-    lx = q.x; lz = q.z; const ci = Math.round(q.x / STEP), cj = Math.round(q.z / STEP);
+/** Instances that follow the player on a wrapping grid, so only newly exposed cells are rebuilt. */
+function carpet(scene, geo, material, S, STEP, put, tilt = false) {
+  const m = new THREE.InstancedMesh(geo, material, S * S), o = new THREE.Object3D(), c = new THREE.Color(), seen = new Int32Array(S * S * 2).fill(1e9); let lx = 1e9, lz = 1e9; m.frustumCulled = false; m.receiveShadow = true; m.castShadow = false; scene.add(m); const nrm = new THREE.Vector3(), lean = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+  return Object.assign(q => {
+    if (Math.hypot(q.x - lx, q.z - lz) < STEP * 1.5) return; lx = q.x; lz = q.z; const ci = Math.round(q.x / STEP), cj = Math.round(q.z / STEP);
     for (let i = -S / 2; i < S / 2; i++) for (let j = -S / 2; j < S / 2; j++) {
       const a = ci + i, b = cj + j, k = (((a % S) + S) % S) * S + (((b % S) + S) % S); if (seen[k * 2] === a && seen[k * 2 + 1] === b) continue; seen[k * 2] = a; seen[k * 2 + 1] = b;
-      const h1 = hash(a, b), h2 = hash(b + 50, a), x = (a + h1) * STEP, z = (b + h2) * STEP, w = cover(x, z);
-      const bare = riverDist(x, z) < 13 || Math.hypot(x, z) < 13 || (w > .1 && onTrail(x, z)) || noise(x * .16, z * .16 + 7) + h2 * .25 < .27, s = bare ? 0 : .45 + h2 * .5 + noise(x * .07, z * .07) * .45;
-      o.position.set(x, ground(x, z), z); o.rotation.y = h1 * 20; o.scale.set(s, s * (.75 + h1 * .5), s); o.updateMatrix();
-      m.setMatrixAt(k, o.matrix); m.setColorAt(k, groundColor(x, z, c).lerp(tip, .5 * (1 - w)).lerp(lush, w * .5).multiplyScalar(2.1 + h1 * .5));
+      const h1 = hash(a, b), h2 = hash(b + 50, a), x = (a + h1) * STEP, z = (b + h2) * STEP; c.set('#fff'); o.rotation.set(0, h1 * 20, 0); put(o, c, x, z, h1, h2); if (tilt) { nrm.set(ground(x - .6, z) - ground(x + .6, z), 1.2, ground(x, z - .6) - ground(x, z + .6)).normalize(); o.quaternion.premultiply(lean.setFromUnitVectors(UP, nrm)); } o.position.set(x, ground(x, z) + (o.position.y || 0), z); o.updateMatrix(); o.position.y = 0; m.setMatrixAt(k, o.matrix); m.setColorAt(k, c);
     }
     m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true;
-  };
+  }, { mesh: m });
+}
+/** How thickly grass grows, 0 to 1, in broad natural patches. */
+function sward(x, z) {
+  const d = riverDist(x, z), camp = Math.hypot(x, z); if (d < 12.5 || camp < 11) return 0; const w = cover(x, z); if ((w > .1 && onTrail(x, z)) || (d < 48 && onRoad(x, z) && Math.abs(alongFord(fordAt(x, z), x, z)) < 5)) return 0;
+  const bare = smooth(.62, .8, noise(x * .021 + 40, z * .021)) * (1 - w), n = noise(x * .06, z * .06 + 9) * .65 + noise(x * .19 + 3, z * .19) * .35; return smooth(.2, .55, n) * (1 - bare * .85) * (1 - w * .55) * smooth(11, 17, camp) * smooth(12, 17, d);
+}
+const lushness = (x, z) => Math.min(1, Math.max((1 - smooth(14, 52, riverDist(x, z))) * .85, smooth(.55, .8, noise(x * .015, z * .015 + 80)) * .5, cover(x, z) * .8)), straw = C('#f4ecdc'), sap = C('#b3bd86');
+function buildGrass(scene) {
+  // Separate curved blades underfoot.
+  const blade = new Geo(), dark = C('#77683f'), tip = C('#dccb9c'), k = new THREE.Color();
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4, r = .06 + .34 * Math.sqrt((i + .5) / 9), x = Math.cos(a) * r, z = Math.sin(a) * r, h = rr(.14, .42), b = rr(.05, .28), t = a + rr(-1, 1), dx = Math.cos(t), dz = Math.sin(t), w = rr(.009, .016), at = u => [x + dx * b * u * u, h * u * (1 - .15 * u), z + dz * b * u * u, w * (1 - u) + .001, u], v = [at(0), at(.55), at(1)];
+    for (let j = 0; j < 2; j++) { const [p, q] = [v[j], v[j + 1]], c4 = [[p, -1], [p, 1], [q, 1], [q, -1]]; for (const n of j < 1 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) { const [e, s] = c4[n]; blade.p.push(e[0] - dz * e[3] * s, e[1], e[2] + dx * e[3] * s); const l = Math.hypot(dx * .35, 1); blade.n.push(dx * .35 / l, 1 / l, dz * .35 / l); k.copy(dark).lerp(tip, Math.min(1, e[4] * 1.15)); blade.c.push(k.r, k.g, k.b); blade.a.push(0, 0, 1); } }
+  }
+  const near = carpet(scene, blade.build(true), foliage(null, { sway: .12, fade: 17, glow: .16, thin: .2 }), 68, .5, (o, c, x, z, h1, h2) => { const g = sward(x, z), s = g < .08 || h2 > g * 1.5 + .12 ? 0 : .65 + h1 * .55 + g * .35; o.scale.set(s, s * (.7 + h2 * .7), s); c.copy(straw).lerp(sap, lushness(x, z) * (.7 + h2 * .3)).multiplyScalar(.8 + h1 * .5); });
+  // Wide overlapping strips make a continuous field further out.
+  const strip = cards(3, 2.5, 1.12, i => [i / 4, 0, .25, 1], '#ffffff', .9), far = carpet(scene, strip, foliage(tex.field, { sway: .07, fade: 72, glow: .14, thin: .5 }), 104, 1.38, (o, c, x, z, h1, h2) => { const g = sward(x, z), s = g < .12 || h2 > g * 1.9 ? 0 : .62 + g * .5 + h1 * .25; o.position.y = -.09; o.scale.set(s, s * (.36 + h2 * h2 * .55 + g * .12), s); c.copy(straw).lerp(sap, lushness(x, z)).multiplyScalar(.95 + h1 * .3); }, true);
+  // Pebbles and clods.
+  const pebble = new THREE.IcosahedronGeometry(1, 1), pp = pebble.attributes.position; for (let i = 0; i < pp.count; i++) { const x = pp.getX(i), y = pp.getY(i), z = pp.getZ(i), k = .75 + noise(x * 1.7 + 5, y * 1.7 + z * 2.1 + 7) * .5; pp.setXYZ(i, x * k, y * k * .62, z * k * .85); } pebble.computeVertexNormals();
+  const stone = carpet(scene, pebble, rockMaterial(), 30, 1.9, (o, c, x, z, h1, h2) => { const s = h2 < .45 || riverDist(x, z) < 6 ? 0 : .025 + h1 * h1 * .1; o.position.y = -s * .25; o.rotation.set(h1 * 9, h2 * 9, 0); o.scale.setScalar(s); c.set('#e8c49a').multiplyScalar(.7 + h1 * .5); });
+  return Object.assign(q => { if (near.mesh.visible) near(q); far(q); stone(q); }, { near: near.mesh });
 }

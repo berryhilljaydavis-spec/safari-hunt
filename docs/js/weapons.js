@@ -13,7 +13,7 @@ export const MODS = {
   sight: { slot: 'scope', name: '2x combat sight', about: 'Quick, clear aim at close range', cost: 250, from: 1, zooms: () => [2], fits: ['shotgun', 'ak', 'ar15', 'double'] },
   mid: { slot: 'scope', name: '4x to 8x hunting scope', about: 'Two zoom levels', cost: 600, from: 2, zooms: () => [4, 8], fits: ['rifle', 'ak', 'ar15', 'double'] },
   long: { slot: 'scope', name: 'Long-range scope', about: 'Reaches the farthest targets', cost: 900, from: 2, zooms: k => k === 'sniper' ? [8, 16, 24] : k === 'dmr' ? [4, 8, 16] : [4, 8, 12], fits: ['rifle', 'ak', 'ar15', 'dmr', 'sniper'] },
-  heat: { slot: 'scope', name: 'Thermal scope', about: 'Animals and poachers glow white, even in brush', cost: 2000, from: 4, zooms: () => [3, 8], fits: ['rifle', 'ak', 'ar15', 'dmr', 'sniper'] },
+  heat: { slot: 'scope', name: 'Thermal scope', about: 'Animals and poachers glow white, so they are easy to spot', cost: 2000, from: 4, zooms: () => [3, 8], fits: ['rifle', 'ak', 'ar15', 'dmr', 'sniper'] },
   quiet: { slot: 'muzzle', name: 'Suppressor', about: 'Shots scare animals within 28 m instead of 95 m', cost: 700, from: 2, fits: ['rifle', 'shotgun', 'ak', 'ar15', 'dmr', 'sniper'] },
   hunt: { slot: 'ammo', name: 'Hunting rounds', about: '35% more damage to animals', cost: 500, from: 1 },
   pierce: { slot: 'ammo', name: 'Armor-piercing rounds', about: 'Ignores body armor, 3x damage to trucks, 30% more to thick-skinned animals. Passes through the first target', cost: 1100, from: 3 }

@@ -7,7 +7,7 @@ import { sfx } from './audio.js?v=5';
 const V = THREE.Vector3, from = new V(), to = new V(), tmp = new V(), SEAT = [-.36, -.02, .02], BED = [0, .62, -1.45];
 /** A hired gun who follows on foot, rides in the truck and shoots at whoever threatens the hunter. */
 export function createSidekick(scene) {
-  const h = buildHuman('hunter', ['ak'], '#c7a27a'), root = h.root, p = root.position, B = h.body; root.visible = false; scene.add(root); B.rotation.order = 'YXZ';
+  const h = buildHuman('hunter', ['ak'], '#a9b8c9'), root = h.root, p = root.position, B = h.body; root.visible = false; scene.add(root); B.rotation.order = 'YXZ';
   const line = new THREE.Mesh(new THREE.BoxGeometry(.03, .03, 1), new THREE.MeshBasicMaterial({ color: '#ffd9a0', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); line.visible = false; scene.add(line);
   const mate = {
     on: false, hp: 150, down: 0, aboard: false, sit: false, yaw: 0, speed: 0, wait: 1, burst: 0, flash: 0, p, h, root,

@@ -1,5 +1,5 @@
 import * as THREE from '../lib/three.module.min.js';
-import { noiseMap } from './materials.js?v=5';
+import { noiseMap } from './materials.js?v=6';
 
 const base = new URL('../assets/', import.meta.url).href, texLoader = new THREE.TextureLoader();
 export const progress = { done: 0, total: 0, on: null };
@@ -42,6 +42,12 @@ function furRim(m, hide) {
 }
 const HAIR = { lion: '#8a5a30', warthog: '#4a3020', baboon: '#81704c' }, ROUGH = { hippo: .5, crocodile: .55, elephant: .9, rhino: .9, buffalo: .75 };
 export const models = {};
+/** Rare coats, made from the normal one. */
+export function coated(m, coat) {
+  if (!coat || !m.materials) return m.materials?.length > 1 ? m.materials : m.materials?.[0]; m.coats ||= {};
+  return m.coats[coat] ||= (() => { const list = m.materials.map(b => { const c = b.clone(); c.onBeforeCompile = s => { b.onBeforeCompile(s); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { float l=dot(diffuseColor.rgb,vec3(.35,.5,.15)); ${coat === 'Albino' ? 'diffuseColor.rgb=mix(vec3(.82,.77,.7),vec3(l)+.5,.35)*(.72+l*.5);' : coat === 'Melanistic' ? 'diffuseColor.rgb=vec3(.035,.032,.034)+diffuseColor.rgb*.10;' : 'float k=smoothstep(.5,.56,texture2D(uNoise,vRest.zy*.55+vRest.x*.3).r); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.8,.74)*(.8+l*.4),k);'} }`); if (!s.uniforms.uNoise && coat === 'Piebald') s.fragmentShader = s.fragmentShader.replace(/float k=smoothstep[^;]+;/, 'float k=0.;').replace('vRest.zy', 'vec2(0.)'); }; c.customProgramCacheKey = () => b.customProgramCacheKey() + coat; return c; }); return list.length > 1 ? list : list[0]; })();
+}
 export async function loadAnimals(names) {
   names = names.filter(n => n !== 'ostrich');
   const hairMap = texture('hair.png');

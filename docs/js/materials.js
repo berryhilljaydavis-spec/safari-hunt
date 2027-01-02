@@ -1,6 +1,8 @@
 import * as THREE from '../lib/three.module.min.js';
-import { texture } from './assets.js?v=5';
+import { texture } from './assets.js?v=6';
 
+/** Up to four bodies that press the grass aside: x, z, radius, strength. */
+export const push = { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 1, 0)) };
 export const time = { value: 0 }, reach = { value: 1 }, peek = { value: 3 }, viewer = { value: new THREE.Vector3() };
 export const SUN = new THREE.Vector3(-.605, .588, .537).normalize();
 
@@ -55,14 +57,14 @@ export function surface(kind) {
   if (cache[kind]) return cache[kind];
   const [code, rough, rim] = COATS[kind], m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: 0, envMapIntensity: kind === 'paint' ? 1 : .55 });
   m.onBeforeCompile = s => {
-    s.uniforms.uNoise = noiseMap;
+    s.uniforms.uNoise = noiseMap; s.uniforms.uLit = air.uLit;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aux; varying vec3 vAux; varying vec3 vObj;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAux=aux; vObj=position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAux; varying vec3 vObj; float roughnessFactorX=-1.;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAux; varying vec3 vObj; float roughnessFactorX=-1.; uniform float uLit;')
       .replace('#include <normal_pars_fragment>', '#include <normal_pars_fragment>\n' + COMMON)
       .replace('#include <color_fragment>', `#include <color_fragment>\n{ vec3 col=diffuseColor.rgb; ${code} diffuseColor.rgb=col; }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif(roughnessFactorX>0.) roughnessFactor=roughnessFactorX; if(vAux.z>1.5) roughnessFactor=.12;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=bumpN(normal,H,1./(1.+length(vViewPosition)*.05));')
-      .replace('#include <opaque_fragment>', `float rim=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.); outgoingLight+=diffuseColor.rgb*rim*${rim.toFixed(2)}*vec3(1.,.86,.62);\n#include <opaque_fragment>`);
+      .replace('#include <opaque_fragment>', `float rim=pow(1.-saturate(dot(normal,normalize(vViewPosition))),3.); outgoingLight+=diffuseColor.rgb*rim*${rim.toFixed(2)}*vec3(1.,.86,.62)*uLit;\n#include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => 'surface-' + kind;
   return cache[kind] = m;
@@ -85,35 +87,46 @@ export function groundMaterial() {
         vec3 c=mix(soil*vec3(1.55,1.32,1.05),turf*vec3(2.35,2.05,1.45),g); c=mix(c,lit*vec3(.95,.92,.8),smoothstep(.25,.6,vAux.z+(b.r-.5)*.5)); c=mix(c,mud*vec3(.42,.36,.3),smoothstep(.3,.7,vAux.y+(b.r-.5)*.4));
         vec3 tint=diffuseColor.rgb/max(dot(diffuseColor.rgb,vec3(.33)),.02); c=mix(vec3(dot(c,vec3(.33))),c,.72); diffuseColor.rgb=c*mix(vec3(1.),tint,.45)*(.72+.56*a.r)*(1.-.3*vAux.z);
         gN=(texture2D(tNor,p*.36).xyz*2.-1.)*vec3(1.,1.,1.); }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.28,smoothstep(.45,.95,vAux.y)*smoothstep(1.4,-.9,vObj.y));')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(normal+(viewMatrix*vec4(gN.x,0.,-gN.y,0.)).xyz*.95*gK);');
   };
   return m;
 }
 
 /** Alpha-cut foliage that sways in the wind. `fade` hides instances far from the player. */
-export function foliage(tex, { sway = .05, fade = 0, glow = .3, thin = 1 } = {}) {
+export function foliage(tex, { sway = .05, fade = 0, glow = .3, thin = 1, part = false } = {}) {
   const m = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, side: THREE.DoubleSide, alphaTest: .4, alphaToCoverage: true });
   m.onBeforeCompile = s => {
-    s.uniforms.uT = time; s.uniforms.uP = viewer; s.uniforms.uR = reach; s.uniforms.uC = peek;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT, uR; uniform vec3 uP; varying float vEye;').replace('#include <begin_vertex>', `vec3 transformed=position;
+    s.uniforms.uT = time; s.uniforms.uP = viewer; s.uniforms.uR = reach; s.uniforms.uC = peek; s.uniforms.uLit = air.uLit; s.uniforms.uSunD = { value: SUN }; s.uniforms.uPush = push;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT, uR; uniform vec3 uP; uniform vec4 uPush[4]; varying float vEye;').replace('#include <begin_vertex>', `vec3 transformed=position;
       #ifdef USE_INSTANCING
       vec3 o=instanceMatrix[3].xyz; ${fade ? `transformed*=1.-smoothstep(${(fade * .72).toFixed(1)},${fade.toFixed(1)},distance(o.xz,uP.xz)/uR);` : ''}
       float gust=sin(uT*.7+o.x*.05+o.z*.04)*.5+.9; vec2 w=vec2(sin(uT*1.9+o.x*.7+position.y*.6+position.x),cos(uT*1.5+o.z*.6+position.z));
-      transformed.xz+=w*gust*${sway.toFixed(3)}*max(position.y,0.);
+      transformed.xz+=w*gust*${sway.toFixed(3)}*max(position.y,0.);${part ? ` for(int i=0;i<4;i++){ vec2 e=o.xz-uPush[i].xy; float l=length(e), k=smoothstep(uPush[i].z,uPush[i].z*.25,l)*uPush[i].w*max(position.y,0.); transformed.xz+=e/max(l,.05)*k*1.1; transformed.y-=k*.62; }` : ''}
       #endif`).replace('#include <project_vertex>', '#include <project_vertex>\nvEye=length(mvPosition.xyz);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uC; varying float vEye;').replace('#include <map_fragment>', `#include <map_fragment>\n${tex ? `{ vec2 t=vMapUv*vec2(textureSize(map,0)); diffuseColor.a*=1.+.22*max(0.,.5*log2(max(dot(dFdx(t),dFdx(t)),dot(dFdy(t),dFdy(t))))); }` : ''}\nif(fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))>smoothstep(uC*${(.62 * thin).toFixed(2)},uC*${(1.02 * thin).toFixed(2)},vEye)) discard;`).replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;').replace('#include <opaque_fragment>', `outgoingLight+=diffuseColor.rgb*vec3(.86,.95,.5)*${glow.toFixed(2)};\n#include <opaque_fragment>`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uC,uLit; uniform vec3 uSunD; varying float vEye;').replace('#include <map_fragment>', `#include <map_fragment>\n${tex ? `{ vec2 t=vMapUv*vec2(textureSize(map,0)); diffuseColor.a*=1.+.22*max(0.,.5*log2(max(dot(dFdx(t),dFdx(t)),dot(dFdy(t),dFdy(t))))); }` : ''}\nif(fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))>smoothstep(uC*${(.62 * thin).toFixed(2)},uC*${(1.02 * thin).toFixed(2)},vEye)) discard;`).replace('#include <normal_fragment_begin>', 'vec3 normal=normalize(vNormal); vec3 nonPerturbedNormal=normal;').replace('#include <opaque_fragment>', `float thru=pow(max(0.,dot(normalize(vViewPosition),-(viewMatrix*vec4(uSunD,0.)).xyz)),4.); outgoingLight+=diffuseColor.rgb*(vec3(.86,.95,.5)*${glow.toFixed(2)}+vec3(1.,.8,.4)*thru*${(glow * 2.2).toFixed(2)})*uLit;\n#include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `leaf-${sway}-${fade}-${glow}-${thin}-${!!tex}`;
+  m.customProgramCacheKey = () => `leaf-${sway}-${fade}-${glow}-${thin}-${!!tex}-${part}`;
   return m;
 }
 
-/** The sky is a photographed South African afternoon, turned so its sun matches the scene light. */
-const SKY = `uniform sampler2D uNoise, uSky; uniform float uT; uniform vec3 uSun;
-vec3 skyColor(vec3 n){ float u=.5986+(atan(n.x,-n.z)-atan(uSun.x,-uSun.z))/6.28318, v=acos(clamp(n.y,-1.,1.))/3.14159/.5625; vec3 c=texture2D(uSky,vec2(u,1.-min(v,.93))).rgb; float s=max(dot(n,uSun),0.); c=mix(vec3(dot(c,vec3(.3,.6,.1))),c,.88); return c*mix(1.15,.85,clamp(n.y*2.,0.,1.))+vec3(1.,.66,.32)*(pow(s,10.)*.13+pow(s,140.)*.6); }`;
+/** What the time of day does to everything that is not lit by a lamp. Filled in by env.js. */
+export const air = { uNight: { value: 0 }, uLit: { value: 1 }, uMix: { value: 0 }, uMoon: { value: 0 }, uMist: { value: 0 }, uHot: { value: 0 }, uTop: { value: new THREE.Color('#4f8acb') }, uHor: { value: new THREE.Color('#cfdcdf') }, uCloud: { value: new THREE.Color('#fff') }, uHaze: { value: new THREE.Color('#8c9ead') }, uWarm: { value: new THREE.Color('#ffdb8c') } };
+/** The clouds come from a photographed South African sky. Its own sun is painted out, and its blue gives way to dawn, dusk and night colours. */
+const SKY = `uniform sampler2D uNoise, uSky; uniform float uT,uNight,uMix,uMoon,uLit; uniform vec3 uSun,uTop,uHor,uCloud;
+vec3 skyColor(vec3 n){ float az=atan(n.x,-n.z)-atan(uSun.x,-uSun.z); float u=.5986+az/6.28318, v=min(acos(clamp(n.y,-1.,1.))/3.14159/.5625,.93); vec2 f=normalize(uSun.xz); float spot=smoothstep(.82,.95,dot(n,vec3(f.x*.809,.588,f.y*.809)));
+  vec3 c=mix(texture2D(uSky,vec2(u,1.-v)).rgb,texture2D(uSky,vec2(u+.31,1.-v)).rgb,spot); float s=max(dot(n,uSun),0.), L=dot(c,vec3(.3,.6,.1)); c=mix(vec3(L),c,.88); c*=mix(1.15,.85,clamp(n.y*2.,0.,1.));
+  float hi=max(c.r,max(c.g,c.b)), cl=smoothstep(.62,.95,min(c.r,min(c.g,c.b))/max(hi,.01)); vec3 g=mix(uHor,uTop,pow(clamp(n.y*1.25+.02,0.,1.),.55)); g=mix(g,uCloud*(.35+L*.85),cl*.75*smoothstep(0.,.12,n.y)); c=mix(c,g,uMix);
+  return c+mix(vec3(1.,.66,.32)*(pow(s,10.)*.13+pow(s,140.)*.6)*(1.+uMix*1.3),vec3(.25,.33,.5)*(pow(s,18.)*.12+pow(s,300.)*.5),uMoon)*(1.-uNight*(1.-uMoon)); }`;
+const skyUniforms = () => ({ uNoise: noiseMap, uSky: { value: tex.sky }, uT: time, uSun: { value: SUN }, ...air });
 export function skyMaterial() {
-  return new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uNoise: noiseMap, uSky: { value: tex.sky }, uT: time, uSun: { value: SUN } },
+  return new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyUniforms(),
     vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: SKY + `varying vec3 d;void main(){vec3 n=normalize(d),c=skyColor(n);c*=1.+2.2*smoothstep(.55,1.,min(c.r,min(c.g,c.b)));c+=vec3(9.,7.4,5.)*smoothstep(.9985,.9998,dot(n,uSun));gl_FragColor=vec4(c,1.);
+    fragmentShader: SKY + `varying vec3 d;void main(){vec3 n=normalize(d),c=skyColor(n);c*=1.+2.2*smoothstep(.55,1.,min(c.r,min(c.g,c.b)))*(1.-uMix);
+      if(uMoon<.5) c+=mix(vec3(9.,7.4,5.),vec3(9.,4.6,1.8),uMix)*smoothstep(.9985,.9998,dot(n,uSun))*(1.-uNight);
+      else { float m=dot(n,uSun); vec3 t=cross(n,uSun); c=mix(c,vec3(1.5,1.55,1.5)*(.62+.5*texture2D(uNoise,t.xy*9.+.3).r),smoothstep(.99935,.9995,m)); }
+      if(uNight>.01&&n.y>0.){ vec3 a=abs(n); vec2 q=(a.y>a.x&&a.y>a.z?n.xz/a.y:a.x>a.z?n.yz/a.x+3.:n.xy/a.z+7.)*58., i=floor(q); vec3 h=fract(sin(vec3(dot(i,vec2(127.1,311.7)),dot(i,vec2(269.5,183.3)),dot(i,vec2(419.2,371.9))))*43758.5453); float r=length(fract(q)-.2-.6*h.xy); c+=uNight*step(.9,h.z)*smoothstep(.16*(.4+h.x),0.,r)*(.15+2.6*pow(h.y,5.))*(.75+.25*sin(uT*3.+h.x*40.))*mix(vec3(.75,.85,1.1),vec3(1.1,.95,.8),h.x)*smoothstep(0.,.2,n.y); float mw=texture2D(uNoise,n.xz*.35+n.y*.2).r*exp(-pow(dot(n,normalize(vec3(.5,.35,-.7)))*3.2,2.)); c+=uNight*mw*vec3(.05,.06,.09); }
+      gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }` });
@@ -133,15 +146,15 @@ export function waterMaterial() {
       vec2 s=slope(p*.028+vec2(.003,.014)*uT,.006)*.010+slope(p*.11+vec2(-.012,.03)*uT,.006)*.013*near+slope(p*.41+vec2(.03,.06)*uT,.006)*(.008+.012*ford)*near*near;
       vec4 c=texture2D(uNoise,p*.018-vec2(0.,.006)*uT), b=texture2D(uNoise,p*.13+vec2(-.018,.034)*uT); vec3 n=normalize(vec3(-s.x,1.,-s.y)), V=normalize(cameraPosition-w);
       float F=.02+.98*pow(1.-max(dot(n,V),0.),5.); vec3 r=reflect(-V,n); r.y=abs(r.y)+.015; r=normalize(r); vec3 sky=skyColor(r); sky=mix(vec3(dot(sky,vec3(.33))),sky,.8);
-      float dp=max(0.,u.y+(b.r-.5)*.12), bank=smoothstep(.1,1.5,dp); vec3 refl=mix(vec3(.075,.085,.035),sky,smoothstep(.015,.14+.1*c.r,r.y));
+      float dp=max(0.,u.y+(b.r-.5)*.12), bank=smoothstep(.1,1.5,dp); vec3 refl=mix(vec3(.075,.085,.035)*uLit,sky,smoothstep(.015,.14+.1*c.r,r.y));
       vec3 deep=mix(vec3(.20,.155,.08),vec3(.055,.07,.036),bank*(1.-ford*.75))*(.75+.6*c.r); vec3 col=mix(deep,refl,clamp(F,0.,1.));
-      col+=vec3(1.,.82,.56)*(pow(max(dot(r,uSun),0.),420.)*9.+pow(max(dot(r,uSun),0.),40.)*.22);
-      float foam=smoothstep(.1,.02,dp)*smoothstep(.45,.7,b.a)*.35+ford*smoothstep(.1,.3,dp)*smoothstep(.62,.86,b.a+(b.r-.5)*.4)*.3; col=mix(col,vec3(.62,.58,.48),foam);
+      col+=vec3(1.,.82,.56)*(pow(max(dot(r,uSun),0.),420.)*9.+pow(max(dot(r,uSun),0.),40.)*.22)*mix(1.,.16,uMoon)*(1.-uNight*(1.-uMoon));
+      col*=mix(1.,.12+.88*uLit,1.-clamp(F,0.,1.)); float foam=smoothstep(.1,.02,dp)*smoothstep(.45,.7,b.a)*.35+ford*smoothstep(.1,.3,dp)*smoothstep(.62,.86,b.a+(b.r-.5)*.4)*.3; col=mix(col,vec3(.62,.58,.48)*uLit,foam);
       gl_FragColor=vec4(col,clamp(smoothstep(0.,.16,dp)*mix(.5,.96,bank)+foam*.3,0.,1.));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       #include <fog_fragment>
-    }`, onBeforeCompile(s) { Object.assign(s.uniforms, { uNoise: noiseMap, uSky: { value: tex.sky }, uT: time, uSun: { value: SUN } }); } });
+    }`, onBeforeCompile(s) { Object.assign(s.uniforms, skyUniforms()); } });
 }
 /** Soft dark discs that ground objects where real shadows are too faint. */
 export function contactMaterial() {

@@ -1,7 +1,7 @@
 import * as THREE from '../lib/three.module.min.js';
-import { Geo, rnd, rr, mesh } from './geo.js?v=5';
-import { surface, groundMaterial, foliage, skyMaterial, waterMaterial, contactMaterial, viewer, tex, rockMaterial, barkMaterial } from './materials.js?v=5';
-import { models, bytes, unpack } from './assets.js?v=5';
+import { Geo, rnd, rr, mesh } from './geo.js?v=6';
+import { surface, groundMaterial, foliage, skyMaterial, waterMaterial, contactMaterial, viewer, tex, rockMaterial, barkMaterial } from './materials.js?v=6';
+import { models, bytes, unpack } from './assets.js?v=6';
 
 export const loadFlora = () => Promise.all(['acacia', 'olive', 'rock'].map(async n => { models[n] = unpack(await bytes(n + '.bin')); }));
 
@@ -84,6 +84,14 @@ export function boom(p, dx, dz, len) {
   }
   return len;
 }
+/** Distance along a short ray to the first trunk, rock or tent that stops a bullet, or null. */
+export function blocked(o, d, len) {
+  const mx = o.x + d.x * len / 2, mz = o.z + d.z * len / 2, flat = d.x * d.x + d.z * d.z; let best = null; if (flat < 1e-6) return null;
+  for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const c of grid.get(key(mx + i * 10, mz + j * 10)) || []) {
+    const x = c.x - o.x, z = c.z - o.z, t = (x * d.x + z * d.z) / flat, q = x * x + z * z - t * t * flat, R = c.r * .85; if (q > R * R) continue; const u = t - Math.sqrt((R * R - q) / flat); if (u < 0 || u > len || (best !== null && u > best)) continue;
+    if (o.y + d.y * u < ground(c.x, c.z) + (c.r < .8 ? 5 : c.r * 1.3)) best = u;
+  } return best;
+}
 /** Pushes a circle out of trees and rocks. Returns true on contact. */
 export function collide(p, radius) {
   let hit = false;
@@ -113,7 +121,7 @@ export function buildWorld(scene) {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(700, 32, 16), skyMaterial()); sky.renderOrder = -2; scene.add(sky);
   scatter(scene); camp(scene); treeShade(scene);
   const grass = buildGrass(scene);
-  return { sky, /** Drops the separate blades on slow phones. */ lite() { grass.near.visible = false; }, update(p) { viewer.value.copy(p); sky.position.set(p.x, 0, p.z); grass(p); for (const t of trees) { const far = Math.hypot(t.c.x - p.x, t.c.z - p.z) > 62; if (t.hide) t.m.visible = Math.hypot(t.c.x - p.x, t.c.z - p.z) < t.hide + t.m.boundingSphere.radius; if (t.far && far !== t.isFar) { t.isFar = far; t.m.geometry = far ? t.far : t.near; t.m.castShadow = !far; } } } };
+  return { sky, /** Separate blades underfoot, which slow phones go without. */ blades(on) { grass.near.visible = on; }, update(p) { viewer.value.copy(p); sky.position.set(p.x, 0, p.z); grass(p); for (const t of trees) { const far = Math.hypot(t.c.x - p.x, t.c.z - p.z) > 62; if (t.hide) t.m.visible = Math.hypot(t.c.x - p.x, t.c.z - p.z) < t.hide + t.m.boundingSphere.radius; if (t.far && far !== t.isFar) { t.isFar = far; t.m.geometry = far ? t.far : t.near; t.m.castShadow = !far; } } } };
 }
 
 const shade = [], trees = [];
@@ -234,9 +242,9 @@ function buildGrass(scene) {
     const a = i * 2.4, r = .06 + .34 * Math.sqrt((i + .5) / 9), x = Math.cos(a) * r, z = Math.sin(a) * r, h = rr(.14, .42), b = rr(.05, .28), t = a + rr(-1, 1), dx = Math.cos(t), dz = Math.sin(t), w = rr(.009, .016), at = u => [x + dx * b * u * u, h * u * (1 - .15 * u), z + dz * b * u * u, w * (1 - u) + .001, u], v = [at(0), at(.55), at(1)];
     for (let j = 0; j < 2; j++) { const [p, q] = [v[j], v[j + 1]], c4 = [[p, -1], [p, 1], [q, 1], [q, -1]]; for (const n of j < 1 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) { const [e, s] = c4[n]; blade.p.push(e[0] - dz * e[3] * s, e[1], e[2] + dx * e[3] * s); const l = Math.hypot(dx * .35, 1); blade.n.push(dx * .35 / l, 1 / l, dz * .35 / l); k.copy(dark).lerp(tip, Math.min(1, e[4] * 1.15)); blade.c.push(k.r, k.g, k.b); blade.a.push(0, 0, 1); } }
   }
-  const near = carpet(scene, blade.build(true), foliage(null, { sway: .12, fade: 17, glow: .16, thin: .2 }), 68, .5, (o, c, x, z, h1, h2) => { const g = sward(x, z), s = g < .08 || h2 > g * 1.5 + .12 ? 0 : .65 + h1 * .55 + g * .35; o.scale.set(s, s * (.7 + h2 * .7), s); c.copy(straw).lerp(sap, lushness(x, z) * (.7 + h2 * .3)).multiplyScalar(.8 + h1 * .5); });
+  const near = carpet(scene, blade.build(true), foliage(null, { sway: .12, fade: 17, glow: .16, thin: .2, part: true }), 68, .5, (o, c, x, z, h1, h2) => { const g = sward(x, z), s = g < .08 || h2 > g * 1.5 + .12 ? 0 : .65 + h1 * .55 + g * .35; o.scale.set(s, s * (.7 + h2 * .7), s); c.copy(straw).lerp(sap, lushness(x, z) * (.7 + h2 * .3)).multiplyScalar(.8 + h1 * .5); });
   // Wide overlapping strips make a continuous field further out.
-  const strip = cards(3, 2.5, 1.12, i => [i / 4, 0, .25, 1], '#ffffff', .9), far = carpet(scene, strip, foliage(tex.field, { sway: .07, fade: 72, glow: .14, thin: .5 }), 104, 1.38, (o, c, x, z, h1, h2) => { const g = sward(x, z), s = g < .12 || h2 > g * 1.9 ? 0 : .62 + g * .5 + h1 * .25; o.position.y = -.09; o.scale.set(s, s * (.36 + h2 * h2 * .55 + g * .12), s); c.copy(straw).lerp(sap, lushness(x, z)).multiplyScalar(.95 + h1 * .3); }, true);
+  const strip = cards(3, 2.5, 1.12, i => [i / 4, 0, .25, 1], '#ffffff', .9), far = carpet(scene, strip, foliage(tex.field, { sway: .07, fade: 72, glow: .14, thin: .5, part: true }), 104, 1.38, (o, c, x, z, h1, h2) => { const g = sward(x, z), s = g < .12 || h2 > g * 1.9 ? 0 : .62 + g * .5 + h1 * .25; o.position.y = -.09; o.scale.set(s, s * (.36 + h2 * h2 * .55 + g * .12), s); c.copy(straw).lerp(sap, lushness(x, z)).multiplyScalar(.95 + h1 * .3); }, true);
   // Pebbles and clods.
   const pebble = new THREE.IcosahedronGeometry(1, 1), pp = pebble.attributes.position; for (let i = 0; i < pp.count; i++) { const x = pp.getX(i), y = pp.getY(i), z = pp.getZ(i), k = .75 + noise(x * 1.7 + 5, y * 1.7 + z * 2.1 + 7) * .5; pp.setXYZ(i, x * k, y * k * .62, z * k * .85); } pebble.computeVertexNormals();
   const stone = carpet(scene, pebble, rockMaterial(), 30, 1.9, (o, c, x, z, h1, h2) => { const s = h2 < .45 || riverDist(x, z) < 6 ? 0 : .025 + h1 * h1 * .1; o.position.y = -s * .25; o.rotation.set(h1 * 9, h2 * 9, 0); o.scale.setScalar(s); c.set('#e8c49a').multiplyScalar(.7 + h1 * .5); });

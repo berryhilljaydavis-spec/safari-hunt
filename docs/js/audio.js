@@ -1,6 +1,6 @@
 // Every sound is a recording from assets/snd, except the mixed 'big' rifle. Sources are listed in credits.html.
-const FILES = 'rifle ar1 ar2 ak1 ak2 ak3 shotgun1 shotgun2 big far bolt pump reload_ar reload_bolt dry grab hit hit2 dirt1 dirt2 whiz fall step1 step2 step3 step4 step5 start idle mid high door horn crash clang hurt1 hurt2 hurt3 hurt4 savanna river forest fire heart boom sup lion1 lion2 lion3 hyena1 hyena2 leopard elephant1 elephant2 baboon1 baboon2 baboon3 crocodile hippo buffalo1 buffalo2 rhino zebra impala wildebeest warthog cash coins'.split(' ');
-const LOOPS = { idle: 5.4, mid: 5.4, high: 5.4, savanna: 26, river: 22, forest: 24, fire: 11.8, heart: 3.9 };
+const FILES = 'rifle ar1 ar2 ak1 ak2 ak3 shotgun1 shotgun2 big far bolt pump reload_ar reload_bolt dry grab hit hit2 dirt1 dirt2 whiz fall step1 step2 step3 step4 step5 start idle mid high door horn crash clang hurt1 hurt2 hurt3 hurt4 savanna river forest fire heart night cicada wind wade1 wade2 wade3 breath boom sup lion1 lion2 lion3 hyena1 hyena2 leopard elephant1 elephant2 baboon1 baboon2 baboon3 crocodile hippo buffalo1 buffalo2 rhino zebra impala wildebeest warthog cash coins'.split(' ');
+const LOOPS = { idle: 5.4, mid: 5.4, high: 5.4, savanna: 26, river: 22, forest: 24, fire: 11.8, heart: 3.9, night: 24, cicada: 20, wind: 18 };
 const CALLS = { lion: [['lion1', 'lion3', 'lion2'], 1], hyena: [['hyena1', 'hyena2'], .9], leopard: [['leopard'], .9], elephant: [['elephant1', 'elephant2'], 1], baboon: [['baboon1', 'baboon2', 'baboon3'], .8], crocodile: [['crocodile'], .8], hippo: [['hippo'], .9], buffalo: [['buffalo1', 'buffalo2'], .8], rhino: [['rhino'], .8], zebra: [['zebra'], .7], impala: [['impala'], .6], wildebeest: [['wildebeest'], .6], warthog: [['warthog'], .7] };
 let ac, out, lens, warp = 1, bus, mine, theirs, places, muted = false, hushed = false;
 try { muted = localStorage.getItem('safari-muted') === '1'; } catch {}
@@ -9,7 +9,7 @@ const raw = {}, clips = {}, live = {}, ear = { x: 0, z: 0, fx: 0, fz: -1 }, pick
 /** Downloads in the background once the game itself has loaded. */
 export async function preload() {
   const todo = [...FILES];
-  await Promise.all([0, 1, 2, 3].map(async () => { for (let f; (f = todo.shift());) { try { const r = await fetch(`assets/snd/${f}.mp3?v=5`); if (r.ok) { raw[f] = await r.arrayBuffer(); decode(f); } } catch {} } }));
+  await Promise.all([0, 1, 2, 3].map(async () => { for (let f; (f = todo.shift());) { try { const r = await fetch(`assets/snd/${f}.mp3?v=6`); if (r.ok) { raw[f] = await r.arrayBuffer(); decode(f); } } catch {} } }));
 }
 function decode(f) {
   if (!ac || !raw[f] || clips[f]) return; const data = raw[f]; delete raw[f];
@@ -26,7 +26,7 @@ export function unlock() {
       if (navigator.audioSession) navigator.audioSession.type = 'playback';
       ac = new (window.AudioContext || window.webkitAudioContext)(); out = ac.createGain(); out.gain.value = muted ? 0 : .9;
       const c = ac.createDynamicsCompressor(); c.threshold.value = -10; c.ratio.value = 6; c.attack.value = .002; c.release.value = .18; lens = ac.createBiquadFilter(); lens.type = 'lowpass'; lens.frequency.value = 20000; out.connect(lens).connect(c).connect(ac.destination);
-      bus = ac.createGain(); bus.connect(out); mine = motor(.5); theirs = motor(.5); places = { savanna: track('savanna', bus), river: track('river', bus), forest: track('forest', bus), fire: track('fire', bus), heart: track('heart', bus) };
+      bus = ac.createGain(); bus.connect(out); mine = motor(.5); theirs = motor(.5); places = { savanna: track('savanna', bus), river: track('river', bus), forest: track('forest', bus), fire: track('fire', bus), heart: track('heart', bus), night: track('night', bus), cicada: track('cicada', bus), wind: track('wind', bus) };
       Object.keys(raw).forEach(decode);
     }
     if (ac.state !== 'running') ac.resume();
@@ -86,9 +86,9 @@ export function slowSound(on) {
 export function blaze(d) { if (ac) places.fire.set(d < 45 ? .9 * (6 / Math.max(6, d)) : 0, 1, .3); }
 let placeT = 0;
 /** river: metres to the water. wood: 0 in the open, 1 deep in brush. */
-export function surroundings(river, wood) {
+export function surroundings(river, wood, now = {}) {
   if (!ac || ac.currentTime < placeT) return; placeT = ac.currentTime + .25;
-  places.savanna.set(.75 * (1 - wood * .7), 1, .8); places.forest.set(wood * .9, 1, .8); places.river.set(.8 * Math.max(0, 1 - river / 55) ** 2, 1, .8);
+  const { night = 0, hot = 0, wind = 3, still = 1 } = now; places.savanna.set(.75 * (1 - wood * .7) * (1 - night) * still, 1, .8); places.forest.set(wood * .9 * (1 - night * .85) * still, 1, .8); places.night.set(.75 * night * still, 1, .8); places.cicada.set(.4 * hot * still, 1, .8); places.wind.set(Math.min(.8, .06 + wind * .075) * (1 - wood * .5), .9 + wind * .02, .8); places.river.set(.8 * Math.max(0, 1 - river / 55) ** 2, 1, .8);
 }
 const GUN = {
   rifle: () => play('rifle', { group: 'gun' }), sniper: () => { play('big', { group: 'gun', rate: 1.08 }); play('rifle', { v: .5, rate: .9, group: 'crack' }); }, double: () => play('big', { group: 'gun' }),
@@ -111,9 +111,11 @@ export const sfx = {
   groan(p) { play(pick(['hurt2', 'hurt4']), { v: .8, at: p, near: 18, rate: .9 }); },
   hurt() { play(pick(['hurt1', 'hurt2', 'hurt3', 'hurt4']), { v: .6, max: 1, group: 'hurt' }); },
   horn(p) { play('horn', { at: p, near: 60 }); }, door(p) { play('door', { v: .7, at: p }); },
-  handle() { play('grab', { v: .5 }); }, click() { play('dry', { v: .35 }); },
+  handle() { play('grab', { v: .5 }); }, rustle() { play('step2', { v: .4, rate: .8, group: 'step' }); }, pulse() { play('heart', { v: .8, vary: 0, max: 1 }); }, click() { play('dry', { v: .35 }); },
   coins() { play('coins', { v: .45 }); }, cash() { play('cash', { v: .6 }); },
-  step(run, wet) { play('step' + (1 + Math.random() * 5 | 0), { v: (run ? .5 : .28) * (wet ? .5 : 1), rate: run ? 1.12 : .95, vary: .1, group: 'step' }); },
+  breath() { play('breath', { v: .45, vary: .03, max: 1 }); },
+  shotFar(p) { play('far', { v: .5, at: p, near: 90, vary: .12 }); },
+  step(run, wet, soft) { if (wet) { play('wade' + (1 + Math.random() * 3 | 0), { v: run ? .55 : .35, rate: run ? 1.1 : .95, vary: .12, group: 'step' }); return; } if (soft) run = false; play('step' + (1 + Math.random() * 5 | 0), { v: (run ? .5 : .28) * (soft ? .45 : 1), rate: run ? 1.12 : .95, vary: .1, group: 'step' }); },
   call(kind, p, v = 1) { const c = CALLS[kind]; if (c) play(pick(c[0]), { v: c[1] * v, at: p, near: 20, group: 'call', max: 4, vary: .06 }); },
   speaks: kind => kind in CALLS
 };

@@ -1,7 +1,7 @@
 import * as THREE from '../lib/three.module.min.js';
-import { Geo, mesh } from './geo.js?v=5';
-import { noiseMap } from './materials.js?v=5';
-import { models, skinned } from './assets.js?v=5';
+import { Geo, mesh } from './geo.js?v=6';
+import { noiseMap } from './materials.js?v=6';
+import { models, skinned } from './assets.js?v=6';
 
 const V = THREE.Vector3, wood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8, side: THREE.DoubleSide }), mats = {};
 const flashMap = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.translate(32, 32); for (let i = 0; i < 9; i++) { const k = g.createLinearGradient(0, 0, 30, 0); k.addColorStop(0, '#fffbe8'); k.addColorStop(.4, '#ffc560cc'); k.addColorStop(1, '#ff7a1000'); g.fillStyle = k; g.rotate(.698); g.beginPath(); g.moveTo(0, -5); g.lineTo(18 + i % 3 * 6, 0); g.lineTo(0, 5); g.fill(); } return new THREE.CanvasTexture(c); })();
@@ -58,6 +58,7 @@ export function buildHuman(kind, guns, tint) {
      * Full-body pose. Feet are planted by inverse kinematics while the hips, chest and arms counter-move.
      * s: { speed, x, z (travel direction in body space), turn, aim, pitch, look, sit, reload (0-1 or null), kick, still, foot(side, forward) }
      */
+    /** low: 0 to 1 crouched. flat: 0 to 1 lying on the ground. */
     pose(s, dt) {
       const k = r => 1 - Math.exp(-dt * r); st.t += dt; o.gun.visible = !s.sit;
       if (s.sit) {
@@ -75,13 +76,13 @@ export function buildHuman(kind, guns, tint) {
       const dx = step ? 0 : Math.sin(dir), dz = step ? 1 : Math.cos(dir), fw = lim(dz, -1, 1);
       const swing = Math.cos(w) * amp * (step ? .2 : 1), sway = Math.sin(w) * amp, bob = -Math.cos(2 * w - 2.3 * run) * amp * mix(.017, .038, run), breath = Math.sin(st.t * 1.7) * (1 - amp * .7);
       st.lean = mix(st.lean, (mix(.04, .33, run) * fw + lim(st.acc * .012, -.09, .12)) * lim(v, 0, 1) + up * .05, k(9)); st.roll = mix(st.roll, lim(-(s.turn || 0) * v * .009, -.16, .16), k(6));
-      const px = sway * mix(.024, .012, run), py = -.03 - .028 * amp - .035 * run - .03 * up + bob;
-      bones[0].position.set(J[0][0] + px, J[0][1] + py, J[0][2] - st.lean * .1); spin(qP, st.lean * .7, st.hip - swing * mix(.1, .2, run), sway * -.035 + st.roll * .5); bones[0].quaternion.copy(qP);
-      const blade = mix(-.05, -.42, up); spin(qC, st.lean + breath * .008 + bob * .5 - (s.kick || 0) * .8, mix(st.hip * .35, 0, up) * (1 - up) + blade + swing * mix(.07, .2, run) * (1 - up * .7), sway * .02 + st.roll); bones[1].quaternion.copy(qB.copy(qP).invert().multiply(qC));
+      const px = sway * mix(.024, .012, run), low = st.low = mix(st.low || 0, s.low || 0, k(9)), flat = st.flat = mix(st.flat || 0, s.flat || 0, k(6)), py = -.03 - .028 * amp - .035 * run - .03 * up + bob - .4 * low;
+      bones[0].position.set(J[0][0] + px, J[0][1] + py, J[0][2] - st.lean * .1); spin(qP, st.lean * .7 + low * .22, st.hip - swing * mix(.1, .2, run), sway * -.035 + st.roll * .5); bones[0].quaternion.copy(qP);
+      const blade = mix(-.05, -.42, up); spin(qC, st.lean + low * .42 * (1 - up * .45) + breath * .008 + bob * .5 - (s.kick || 0) * .8, mix(st.hip * .35, 0, up) * (1 - up) + blade + swing * mix(.07, .2, run) * (1 - up * .7), sway * .02 + st.roll); bones[1].quaternion.copy(qB.copy(qP).invert().multiply(qC));
       st.look = mix(st.look, lim(s.look || 0, -1.1, 1.1), k(9)); st.nod = mix(st.nod, up > .3 ? s.pitch * .75 : lim(s.pitch || 0, -.35, .35) * .5, k(12)); spin(qH, st.nod + up * .1, st.look * (1 - up) - .06 * up, -.13 * up); bones[2].quaternion.copy(qB.copy(qC).invert().multiply(qH));
       // Arms: carried low across the body, up at a run, square to the target when aiming.
       st.kick = mix(st.kick, s.kick || 0, k(30)); arms.position.set(-up * .01, armY + mix(-.1, .055, up) + bob * .4, armZ - st.kick * 1.1 + mix(-.075, .02, up)); const shake = Math.sin(w) * amp;
-      spin(qA, mix(.62, .12, run) + Math.sin(2 * w) * .035 * amp + breath * .012 - st.work * .55, mix(.68, 1.12, run) + shake * mix(.05, .13, run) - st.work * .2, mix(-.1, -.3, run) + st.work * .45); qB.copy(qC).invert(); spin(qH, (s.pitch || 0) - st.kick * 1.6, 0, 0); qB.multiply(qH); arms.quaternion.copy(qA).slerp(qB, up * (1 - st.work * .8));
+      spin(qA, mix(.62, .12, run) + Math.sin(2 * w) * .035 * amp + breath * .012 - st.work * .55, mix(.68, 1.12, run) + shake * mix(.05, .13, run) - st.work * .2, mix(-.1, -.3, run) + st.work * .45); qB.copy(qC).invert(); spin(qH, (s.pitch || 0) - flat * 1.42 - st.kick * 1.6, 0, 0); qB.multiply(qH); arms.quaternion.copy(qA).slerp(qB, up * (1 - st.work * .8));
       // Legs.
       for (let i = 0; i < 2; i++) {
         const b = 9 + i * 3, side = i ? -1 : 1, p = (ph + i * .5) % 1, A = J[b + 2]; let along, lift, tip;

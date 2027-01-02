@@ -1,9 +1,9 @@
 import * as THREE from '../lib/three.module.min.js';
-import { ground, collide, boom, riverX, WATER, BOUND, lerp } from './world.js?v=5';
-import { turn } from './animals.js?v=5';
-import { buildHuman, buildTruck } from './actors.js?v=5';
-import { sfx } from './audio.js?v=5';
-import { LOADOUTS, TACTICS } from './weapons.js?v=5';
+import { ground, collide, boom, riverX, WATER, BOUND, lerp } from './world.js?v=6';
+import { turn } from './animals.js?v=6';
+import { buildHuman, buildTruck } from './actors.js?v=6';
+import { sfx } from './audio.js?v=6';
+import { LOADOUTS, TACTICS } from './weapons.js?v=6';
 
 const V = THREE.Vector3, tmp = new V(), from = new V(), to = new V(), clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 /** Seats in the truck: driver, passenger, then gunmen standing in the bed. */

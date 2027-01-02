@@ -1,9 +1,9 @@
 import * as THREE from '../lib/three.module.min.js';
-import { rr } from './geo.js?v=5';
-import { ground, riverDist, riverX, riverBar, fordAt, alongFord, collide, WATER, BOUND, lerp } from './world.js?v=5';
-import { SPECIES, HERDS } from './species.js?v=5';
-import { models, skinned } from './assets.js?v=5';
-import { sfx } from './audio.js?v=5';
+import { rr } from './geo.js?v=6';
+import { ground, riverDist, riverX, riverBar, fordAt, alongFord, collide, WATER, BOUND, lerp } from './world.js?v=6';
+import { SPECIES, HERDS } from './species.js?v=6';
+import { models, skinned, coated } from './assets.js?v=6';
+import { sfx } from './audio.js?v=6';
 
 const tmp = new THREE.Vector3(), turn = (a, b, m) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + Math.max(-m, Math.min(m, d)); };
 export { turn };
@@ -14,19 +14,25 @@ class Animal {
   constructor(kind, herd, i, scene) {
     this.kind = kind; this.spec = SPECIES[kind]; this.herd = herd; this.i = i;
     const m = this.model = models[kind === 'lion' && i > 0 ? 'lioness' : kind];
-    this.scale = rr(.92, 1.08) * (['elephant', 'zebra', 'giraffe'].includes(kind) && i > 2 && i % 3 === 0 ? .65 : 1);
-    this.root = new THREE.Group(); this.tilt = new THREE.Group(); this.root.add(this.tilt); this.tilt.scale.setScalar(this.scale);
+    this.scale = 1;
+    this.root = new THREE.Group(); this.tilt = new THREE.Group(); this.root.add(this.tilt);
     const { mesh, bones } = skinned(m); this.mesh = mesh; this.near = true; this.tilt.add(mesh); this.bones = bones; this.head = bones[9]; this.tail = bones[10]; this.legs = [1, 2, 3, 4].map(i => bones[i]); this.shins = [5, 6, 7, 8].map(i => bones[i]);
     this.radius = m.width; this.length = m.length;
     this.root.traverse(o => { o.userData.animal = this; }); scene.add(this.root);
     this.p = this.root.position; this.place();
   }
+  /** Every animal is an individual, with its own age, weight and trophy score. */
+  birth() {
+    const young = Math.random() < .2, elder = !young && Math.random() < .25, g = (Math.random() + Math.random() + Math.random() - 1.5) / 1.5, score = Math.round(Math.max(3, Math.min(100, (young ? 28 : elder ? 66 : 54) + g * 46))), w = Math.max(0, Math.min(1, score / 100 * .75 + rr(0, .25))) * (young ? .5 : 1), [lo, hi] = this.spec.kg, r = Math.random();
+    this.trophy = { score, age: young ? 'Young' : elder ? 'Elder' : 'Mature', kg: Math.round((young ? lo * .6 : lo) + (hi - lo) * w), coat: r < .008 ? 'Albino' : r < .016 ? 'Melanistic' : r < .026 ? 'Piebald' : '' };
+    this.scale = (young ? .74 : .93) + w * .16; this.tilt.scale.setScalar(this.scale); this.mesh.material = coated(this.model, this.trophy.coat);
+  }
   place() {
-    const h = this.herd, a = rr(0, 6.28), r = Math.sqrt(rr(0, 1)) * h.r;
+    this.birth(); this.herdSeen = false; const h = this.herd, a = rr(0, 6.28), r = Math.sqrt(rr(0, 1)) * h.r;
     this.p.set(h.x + Math.cos(a) * r, 0, h.z + Math.sin(a) * r);
     if (this.kind === 'crocodile') { this.p.z = h.z + (h.ford ? (h.list ? h.list.indexOf(this) : this.i) / (h.n - 1) * 16 - 8 : 0); this.p.x = riverX(this.p.z) + rr(-5, 5); }
     collide(this.p, .5);
-    this.yaw = rr(0, 6.28); this.hp = this.spec.hp; this.state = 'idle'; this.t = rr(0, 5); this.speed = 0; this.phase = rr(0, 6); this.graze = 0; this.dead = 0; this.cool = 0; this.lunge = 0; this.goal = null; this.pitch = 0; this.anger = 0; this.lost = 0;
+    this.yaw = rr(0, 6.28); this.hp = this.spec.hp; this.state = 'idle'; this.t = rr(0, 5); this.speed = 0; this.phase = rr(0, 6); this.graze = 0; this.dead = 0; this.cool = 0; this.lunge = 0; this.goal = null; this.pitch = 0; this.anger = 0; this.lost = 0; this.blood = 100; this.bleed = 0; this.wounds = []; this.shots = 0; this.hitAt = 0; this.pen = 0; this.vital = ''; this.kill = null; this.taken = false; this.bluffed = 0; this.ambush = 0; this.lure = null; this.rogue = false; this.stride = 0; this.sinceHit = 0; this.bedded = 0; this.seenDead = false;
     this.tilt.rotation.set(0, 0, 0); this.tilt.position.y = 0; this.root.visible = true; this.y = null;
   }
   detail(near) { if (near !== this.near) { this.near = near; this.mesh.geometry = this.model.geos[near ? 'near' : 'far']; } }
@@ -40,24 +46,39 @@ class Animal {
       this.dead += dt; const k = Math.min(1, this.dead / .55);
       this.tilt.rotation.z = 1.5 * k * k * this.fall; this.tilt.position.y = this.radius * .9 * this.scale * k;
       if (this.kind === 'crocodile') { this.tilt.rotation.z = 3 * k * this.fall; this.tilt.position.y = .55 * k; }
-      if (this.dead > 22) this.tilt.position.y -= (this.dead - 22) * .5;
-      if (this.dead > 25) this.root.visible = false;
-      if (this.dead > 40 && !this.herd.ford && Math.hypot(this.herd.x - foe.x, this.herd.z - foe.z) > 130) this.place();
+      // The body stays until it is harvested, or goes cold while nobody is near.
+      if (this.taken) { this.tilt.position.y -= (this.dead - this.taken) * .5; if (this.dead - this.taken > 3) this.root.visible = false; }
+      if ((this.taken || this.dead > 420) && this.dead > 60 && !this.herd.ford && Math.hypot(this.herd.x - foe.x, this.herd.z - foe.z) > 130 && d > 130) this.place();
       return;
     }
+    if (this.bleed > 0) { this.blood -= this.bleed * dt; this.sinceHit += dt; if (this.bleed < 3) this.bleed *= Math.exp(-dt * .008); if (this.blood <= 0) { this.die('hunter', g); return; } }
     // Far animals stay dormant.
     if (d > 230 && this.state === 'idle') return;
     this.cool -= dt; this.t -= dt; this.lunge = Math.max(0, this.lunge - dt * 3); this.anger = Math.max(0, this.anger - dt);
     const croc = this.kind === 'crocodile', rd = croc ? riverDist(p.x, p.z) : 99, onFoot = !g.driving;
     let want = 0, dir = this.yaw, tr = 3;
 
-    if (this.state === 'attack') {
+    if (this.state === 'mock') {
+      // A bluff charge: ears out, a trumpet, then a halt just short of the hunter.
+      dir = Math.atan2(dx, dz); tr = 5; want = d > 10 && this.t > 2.6 ? s.run * .8 : 0; if (!want && this.t > 2.6) this.t = 2.6;
+      if (this.t < 0) { if (d < this.range() * 1.15 && onFoot) { this.set('attack'); g.attacked(this); } else this.set('idle', 2); }
+    } else if (this.state === 'stalk') {
+      // Leopards creep closer while the hunter looks elsewhere.
+      const watched = g.facing(p) > .8 && d < 30; dir = Math.atan2(dx, dz); want = watched ? 0 : 1.5; if (d < s.aggro * .75 && onFoot) { this.set('attack'); g.attacked(this); } else if (d > 62 || !onFoot || this.t < 0) this.set('idle', 3);
+    } else if (this.state === 'circle') {
+      // A wounded buffalo loops round through cover and comes in from the side.
+      const a = Math.atan2(-dx, -dz) + this.side * .9; const gx = foe.x + Math.sin(a) * 30 - p.x, gz = foe.z + Math.cos(a) * 30 - p.z; dir = Math.atan2(gx, gz); want = s.run * .6; if (this.t < 0 || Math.hypot(gx, gz) < 5) { this.set('attack'); this.lost = 0; g.attacked(this); }
+    } else if (this.state === 'lure') {
+      const gx = this.lure.x - p.x, gz = this.lure.z - p.z, gd = Math.hypot(gx, gz); dir = Math.atan2(gx, gz); want = gd > this.lure.stop ? (s.dmg ? s.walk * 2.2 : s.walk * 1.7) : 0; if (this.t < 0) this.set('idle', 3);
+    } else if (this.state === 'bed') {
+      this.bedded = Math.min(1, this.bedded + dt * 1.2); if (d < 16 && this.blood > 12 && !s.dmg) { this.set('flee', 6); this.jit = 0; }
+    } else if (this.state === 'attack') {
       const off = croc && (rd > 24 || riverDist(foe.x, foe.z) > 27);
       this.lost = d > 65 || (g.driving && !s.ram) ? this.lost + dt : 0;
       if (off || this.lost > 4 || g.over || (g.driving && croc)) { this.set('return', 2.5); this.anger = 0; }
       else {
         // Pack members spread out around the target before closing in.
-        const spread = d > 7 && this.herd.list.length > 1 ? Math.sin(this.herd.list.indexOf(this) * 2.4) * Math.min(.6, d * .025) : 0;
+        const spread = d > 7 && this.herd.list.length > 1 ? Math.sin(this.herd.list.indexOf(this) * 2.4) * Math.min(this.kind === 'lion' ? 1.05 : .6, d * .03) : 0;
         dir = Math.atan2(dx, dz) + spread; want = s.run; tr = 6;
         const reach = s.reach * (this.scale * .5 + .5) + (g.driving ? 1.3 : 0);
         if (d < reach) {
@@ -69,9 +90,10 @@ class Animal {
       dir = Math.atan2(dx, dz); tr = 4;
       if (d > this.range() * 2) this.set('idle', 2);
     } else if (this.state === 'flee') {
-      want = s.run; tr = 4.5; dir = Math.atan2(-dx, -dz) + this.jit;
+      want = s.run; tr = 4.5; dir = Math.atan2(-dx, -dz) + this.jit; if (this.bleed > 0 && this.blood < 45 && d > 45) { this.set('bed', 999); want = 0; }
+      if (this.kind === 'buffalo' && this.bleed > 0 && this.t < 3) { this.side = Math.random() < .5 ? 1 : -1; this.set('circle', 12); }
       if (Math.hypot(p.x, p.z) > BOUND - 25) dir = Math.atan2(-p.x, -p.z);
-      if (this.t < 0 && d > 60) this.set('idle', 1);
+      if (this.state === 'flee' && this.t < 0 && d > 60) this.set('idle', 1);
     } else {
       if (!this.goal && this.t < 0) {
         if (Math.random() < .55 || this.state === 'return') {
@@ -92,17 +114,22 @@ class Animal {
     }
 
     // Reactions to the hunter and the truck
-    if (this.state !== 'attack' && this.state !== 'flee' && !g.over) {
-      const r = this.range();
-      if (s.fear) { if (d < (g.driving ? s.fear * (.6 + Math.min(1, g.speed / 12) * .6) : g.crouch ? s.fear * .6 : s.fear)) this.herd.flee(); }
+    if (!['attack', 'flee', 'mock', 'circle', 'bed', 'stalk'].includes(this.state) && !g.over) {
+      const scent = onFoot && g.smell(this, dx, dz, d), lured = this.state === 'lure' ? .7 : 1, r = this.range() * (s.stalk ? 1 : .6 + .4 * Math.min(1.2, g.seen)) * (this.kind === 'hippo' && g.dusk ? 1.8 : 1) * (this.rogue ? 3 : 1);
+      if (s.fear) {
+        const near = (g.driving ? s.fear * (.6 + Math.min(1, g.speed / 12) * .6) : Math.max(s.fear * g.seen * Math.sqrt(s.wary), g.loud * s.wary)) * lured;
+        if (d < near || scent) { this.herd.flee(); if (scent && onFoot) g.winded(this); } else if (d < near * 1.4 && this.state === 'idle' && onFoot) { this.set('warn', 3); this.goal = null; } else if (this.state === 'warn' && this.t < 0) this.set('idle', 3);
+      }
+      else if (s.stalk && onFoot && d < 48 && d > r && g.cover(p) > .15 && this.state === 'idle') { this.set('stalk', 40); this.goal = null; }
       else if (onFoot && (this.state !== 'return' || this.t < -1)) {
-        if (d < r && (!croc || riverDist(foe.x, foe.z) < 21)) { this.herd.attack(g); }
+        if (d < r && (!croc || riverDist(foe.x, foe.z) < 21)) { if (this.kind === 'elephant' && !this.bluffed && !this.rogue) { this.bluffed = 1; this.set('mock', 5.5); this.goal = null; g.bluff(this); } else if (this.kind !== 'elephant' || this.bluffed || this.rogue) this.herd.attack(g, this.kind === 'elephant' ? this : undefined); }
         else if (!croc && d < r * 1.7 && this.state === 'idle' && !s.stalk) { this.set('warn'); this.goal = null; g.warn(this); }
       } else if (s.ram && g.driving && d < s.charge * .55) this.herd.attack(g, this);
     }
 
     this.yaw = turn(this.yaw, dir, tr * dt * (want > 0 || this.state === 'warn' ? 1 : 0));
-    this.speed += Math.max(-14 * dt, Math.min(12 * dt, want - this.speed));
+    if (this.state !== 'bed') this.bedded = Math.max(0, this.bedded - dt * 2); if (this.bleed > 0) want *= this.blood < 25 ? .5 : this.blood < 55 ? .75 : 1;
+    this.speed += Math.max(-14 * dt, Math.min(12 * dt, want - this.speed)); if (this.speed > .4 && d < 120) { this.stride += this.speed * dt; if (this.stride > 1.1 + this.length * .3) { this.stride = 0; g.sign(this); } }
     let nx = Math.sin(this.yaw) * this.speed, nz = Math.cos(this.yaw) * this.speed;
     for (const o of this.herd.list) if (o !== this && !o.dead) {
       const ox = p.x - o.p.x, oz = p.z - o.p.z, q = ox * ox + oz * oz, min = (this.radius + o.model.radius) * 1.25;
@@ -142,6 +169,8 @@ class Animal {
     if (run) this.tilt.rotation.x += Math.sin(f + 1.2) * .05;
     this.tail.rotation.x = run ? .35 : 0; this.tail.rotation.y = Math.sin(T * 1.7) * .25 * (Math.sin(T * .37) > 0 ? 1 : .2);
     const eat = v < .15 && !this.goal && this.state === 'idle' && !this.spec.aggro ? 1 : 0; this.graze = lerp(this.graze, eat, Math.min(1, dt * 2));
+    if (this.bedded > 0) { const k = this.bedded; for (let i = 0; i < 4; i++) { this.legs[i].rotation.x += (i < 2 ? -1.2 : 1.1) * k; this.shins[i].rotation.x += (i < 2 ? 2.1 : -1.9) * k; } this.tilt.position.y -= leg * .72 * k; this.head.rotation.x += .5 * k; return; }
+    if (this.state === 'mock') this.head.rotation.x = -.35;
     if (this.kind === 'baboon') {
       // Resting baboons sit upright.
       const k = this.graze; this.tilt.rotation.x -= k * .7; this.tilt.position.y -= k * .1; this.legs[2].rotation.x = this.legs[3].rotation.x = -k * .8 + this.legs[2].rotation.x * (1 - k); this.legs[0].rotation.x += k * .65; this.legs[1].rotation.x += k * .65; this.head.rotation.x = k * .5; this.head.rotation.y = k * Math.sin(T * .8) * .8; return;
@@ -167,10 +196,9 @@ class Animal {
     ball(tmp.set(0, sk[1] - nk[1], sk[2] - nk[2]).applyMatrix4(this.head.matrixWorld), this.model.skullR * S, true);
     return best;
   }
-  damage(n) {
-    this.hp -= n; if (this.hp > 0) return false;
-    this.dead = .001; this.fall = Math.random() < .5 ? 1 : -1; return true;
-  }
+  /** by: hunter, guide, truck or blast. */
+  damage(n, by = 'hunter', g) { if (this.dead) return false; this.hp -= n; if (this.hp > 0) return false; this.die(by, g); return true; }
+  die(by, g) { this.defending = this.state === 'attack' || this.state === 'mock' || this.state === 'circle'; this.dead = .001; this.fall = Math.random() < .5 ? 1 : -1; this.state = 'dead'; (g || this.herd.game)?.died(this, by); }
 }
 
 class Herd {
@@ -178,10 +206,10 @@ class Herd {
     this.kind = kind; this.n = n; this.ford = ford; this.x = x === 'r' ? riverX(z) : x; this.z = z; this.r = r;
     this.list = Array.from({ length: n }, (_, i) => new Animal(kind, this, i, scene));
   }
-  flee(t = 7) { if (this.kind === 'baboon' && this.list.some(a => !a.dead && a.state !== 'flee')) sfx.call('baboon', this.list.find(a => !a.dead).p); else if (this.list.some(a => !a.dead && a.state !== 'flee')) { const a = this.list.find(a => !a.dead); if (sfx.speaks(this.kind)) sfx.call(this.kind, a.p, .8); } for (const a of this.list) if (!a.dead && a.state !== 'flee') { a.set('flee', t + Math.random() * 3); a.jit = (Math.random() - .5) * .7; a.goal = null; } }
+  flee(t = 7) { if (this.kind === 'baboon' && !this.list[0].quietT && this.list.some(a => !a.dead && a.state !== 'flee')) sfx.call('baboon', this.list.find(a => !a.dead).p); else if (this.list.some(a => !a.dead && a.state !== 'flee')) { const a = this.list.find(a => !a.dead); if (sfx.speaks(this.kind)) sfx.call(this.kind, a.p, .8); } for (const a of this.list) if (!a.dead && a.state !== 'flee') { a.set('flee', t + Math.random() * 3); a.jit = (Math.random() - .5) * .7; a.goal = null; } }
   attack(g, only) {
     let fresh = false; if (this.ford && this.list.filter(a => !a.dead && a.state === 'attack').length > 1) return;
-    // Lions and hyenas attack together; heavy animals charge one at a time.
+    // Lions and hyenas attack together, from several sides; heavy animals charge one at a time.
     for (const a of this.list) if (!a.dead && a.state !== 'attack' && (this.pack() || a === only || (!only && a === this.nearest(g.focus)))) { a.set('attack'); a.goal = null; a.lost = 0; fresh = true; }
     if (fresh) g.attacked(this.list.find(a => a.state === 'attack'));
   }
@@ -193,7 +221,9 @@ export function createAnimals(scene) {
   const herds = HERDS.map(h => new Herd(h, scene)), all = herds.flatMap(h => h.list);
   return {
     herds, all,
-    update(dt, g) { for (const a of all) a.update(dt, g); },
+    update(dt, g) { for (const h of herds) h.game = g; for (const a of all) a.update(dt, g); },
+    /** Draws in animals that answer a call. Returns how many are coming. */
+    lure(kinds, p, n = 4) { let c = 0; const near = all.filter(a => !a.dead && kinds.includes(a.kind) && ['idle', 'warn', 'lure'].includes(a.state) && a.p.distanceTo(p) < 190 && a.p.distanceTo(p) > 28 && Math.sign(a.p.x - riverX(a.p.z)) === Math.sign(p.x - riverX(p.z))).sort((a, b) => a.p.distanceToSquared(p) - b.p.distanceToSquared(p)); for (const a of near) { if (c >= n) break; const q = rr(0, 6.28); a.set('lure', 45); a.goal = null; a.lure = { x: p.x + Math.cos(q) * 8, z: p.z + Math.sin(q) * 8, stop: a.spec.dmg ? 12 : rr(30, 46) }; c++; } return c; },
     reset() { for (const h of herds) if (h.ford) h.ford.open = false; for (const a of all) a.place(); },
     /** Crocodiles still holding a crossing. */
     guards: f => herds.find(h => h.ford === f).list.filter(a => !a.dead).length,
@@ -202,7 +232,7 @@ export function createAnimals(scene) {
       for (const h of herds) {
         const near = h.list.some(a => !a.dead && Math.hypot(a.p.x - p.x, a.p.z - p.z) < reach), hitHere = target?.herd === h;
         if (!near && !hitHere) continue;
-        if (SPECIES[h.kind].fear) h.flee(9);
+        if (SPECIES[h.kind].fear || (hitHere && h.kind === 'buffalo' && Math.random() < .6)) h.flee(9);
         else if (hitHere) { if (!target.dead) target.provoke(); const close = Math.hypot(target.p.x - p.x, target.p.z - p.z) < Math.min(80, reach); if (close || !target.dead) h.attack(g, target); }
       }
     }

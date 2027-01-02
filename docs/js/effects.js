@@ -1,19 +1,19 @@
 import * as THREE from '../lib/three.module.min.js';
-import { noiseMap, viewer } from './materials.js?v=5';
-import { ground, WATER } from './world.js?v=5';
+import { noiseMap, viewer, air } from './materials.js?v=6';
+import { ground, WATER } from './world.js?v=6';
 
 const N = 420, r = (a, b) => a + Math.random() * (b - a);
 /** kind: 0 smoke or dust, 1 flame, 2 spark, 3 droplets and grit. */
 export function createEffects(scene) {
   const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), dat = new Float32Array(N * 4), list = Array.from({ length: N }, () => ({ t: 0 })), geo = new THREE.BufferGeometry(); let next = 0;
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('dat', new THREE.BufferAttribute(dat, 4));
-  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uNoise: noiseMap, uH: { value: 400 } },
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uNoise: noiseMap, uH: { value: 400 }, uLit: air.uLit },
     vertexShader: `attribute vec3 color; attribute vec4 dat; uniform float uH; varying vec3 c; varying vec4 d; void main(){ c=color; d=dat; vec4 m=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*m; gl_PointSize=min(dat.x*projectionMatrix[1][1]*uH/max(.1,-m.z),500.); if(dat.y<=0.) gl_Position=vec4(2.,2.,2.,1.); }`,
-    fragmentShader: `uniform sampler2D uNoise; varying vec3 c; varying vec4 d; void main(){ vec2 p=gl_PointCoord*2.-1.; float r=length(p); if(r>1.) discard; float s=sin(d.w), k=cos(d.w); vec2 q=mat2(k,-s,s,k)*p; vec4 n=texture2D(uNoise,q*.22+d.w*.37); float a;
-      if(d.z<.5){ a=smoothstep(1.,.1,r+(n.r-.5)*1.1)*d.y; vec3 l=c*(.72+.4*clamp(-p.y*.6-p.x*.5+n.a*.5,0.,1.)); gl_FragColor=vec4(l*a,a); }
+    fragmentShader: `uniform sampler2D uNoise; uniform float uLit; varying vec3 c; varying vec4 d; void main(){ vec2 p=gl_PointCoord*2.-1.; float r=length(p); if(r>1.) discard; float s=sin(d.w), k=cos(d.w); vec2 q=mat2(k,-s,s,k)*p; vec4 n=texture2D(uNoise,q*.22+d.w*.37); float a;
+      if(d.z<.5){ a=smoothstep(1.,.1,r+(n.r-.5)*1.1)*d.y; vec3 l=c*(.72+.4*clamp(-p.y*.6-p.x*.5+n.a*.5,0.,1.))*(.15+.85*uLit); gl_FragColor=vec4(l*a,a); }
       else if(d.z<1.5){ a=smoothstep(.95,.15,r+(n.a-.45)*1.2)*d.y; gl_FragColor=vec4(c*a*mix(1.,3.2,smoothstep(.55,0.,r)),a*.35); }
       else if(d.z<2.5){ a=smoothstep(1.,0.,r)*d.y; gl_FragColor=vec4(c*a*4.,0.); }
-      else { a=smoothstep(1.,.5,r+(n.g-.5)*.9)*d.y; gl_FragColor=vec4(c*a,a); }
+      else { a=smoothstep(1.,.5,r+(n.g-.5)*.9)*d.y; gl_FragColor=vec4(c*a*(.15+.85*uLit),a); }
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }` });
